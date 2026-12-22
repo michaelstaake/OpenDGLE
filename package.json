@@ -1,0 +1,19 @@
+{
+  "name": "opendgle",
+  "version": "0.1.0",
+  "description": "Open desktop controller for the DG-LAB Coyote 3.0",
+  "main": "src/electron/main.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "sim": "electron . --sim",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenDGLE</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="top">
+    <div class="brand">OPEN<b>DGLE</b></div>
+    <div id="conn">
+      <span id="led" class="led"></span>
+      <span id="connText">Starting…</span>
+      <span id="battery" class="dim"></span>
+    </div>
+    <div class="spacer"></div>
+    <button id="btnSettings">Settings</button>
+    <button id="btnConnect">Connect</button>
+    <button id="btnStopAll" class="danger">STOP ALL <kbd>Esc</kbd></button>
+  </header>
+
+  <main>
+    <div id="channels"></div>
+
+    <section class="panel" id="timer">
+      <div class="panel-head">
+        <h2>Session timer</h2>
+        <span id="timerStatus" class="tag">IDLE</span>
+      </div>
+      <div class="timer-body">
+        <div class="timer-clock">
+          <div id="timerClock" class="clock">10:00</div>
+          <div id="timerSub" class="dim small">ready</div>
+        </div>
+        <div class="timer-form">
+          <label class="field">
+            <span>Duration</span>
+            <span class="inline"><input id="tDuration" type="number" min="0" max="1440" step="1"> min <span class="dim small">0 = until stopped</span></span>
+          </label>
+          <div class="field">
+            <span>Mode</span>
+            <span class="seg" id="tMode">
+              <button data-mode="constant">Hold level</button>
+              <button data-mode="ramp">Auto-ramp</button>
+            </span>
+          </div>
+          <div class="field" id="tRampRow">
+            <span>Ramp</span>
+            <span class="inline">+<input id="tStep" type="number" min="1" max="50" step="1"> every <input id="tEvery" type="number" min="1" max="3600" step="1"> s <span class="dim small">up to each channel's limit</span></span>
+          </div>
+          <div class="field">
+            <span>Channels</span>
+            <span class="inline">
+              <label class="check"><input id="tChA" type="checkbox"><span class="ca">A</span></label>
+              <label class="check"><input id="tChB" type="checkbox"><span class="cb">B</span></label>
+            </span>
+          </div>
+        </div>
+        <div class="timer-actions">
+          <button id="tStart" class="primary big">Start session</button>
+        </div>
+      </div>
+      <div class="progress"><div id="timerBar"></div></div>
+    </section>
+
+    <section class="panel" id="library">
+      <div class="panel-head">
+        <h2>Sensations</h2>
+        <button id="btnNew">New sensation</button>
+      </div>
+      <div id="libraryList"></div>
+    </section>
+  </main>
+
+  <div id="modalScan" class="modal hidden">
+    <div class="dialog">
+      <div class="panel-head"><h2>Select a device</h2><span class="tag live">SCANNING</span></div>
+      <p class="dim small">Switch the Coyote on. It does not need to be paired in Windows.</p>
+      <div id="scanList" class="list"></div>
+      <div class="dialog-foot">
+        <label class="check"><input id="scanAll" type="checkbox"><span>Show all Bluetooth devices</span></label>
+        <div class="spacer"></div>
+        <button id="scanCancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalSettings" class="modal hidden">
+    <div class="dialog">
+      <div class="panel-head"><h2>Settings</h2></div>
+      <label class="check row"><input id="sSoft" type="checkbox"><span>Soft start <span class="dim small">ease up to the level instead of jumping</span></span></label>
+      <label class="check row"><input id="sAuto" type="checkbox"><span>Reconnect to the last device on launch</span></label>
+      <label class="field"><span>Frequency balance</span><span class="inline"><input id="sFreqBal" type="number" min="0" max="255"> <span class="dim small">0–255, higher = stronger low-frequency throb</span></span></label>
+      <label class="field"><span>Intensity balance</span><span class="inline"><input id="sIntBal" type="number" min="0" max="255"> <span class="dim small">0–255, higher = stronger low-frequency pulses</span></span></label>
+      <p class="dim small" id="sAddr"></p>
+      <div class="dialog-foot"><div class="spacer"></div><button id="sClose">Close</button></div>
+    </div>
+  </div>
+
+  <div id="modalEditor" class="modal hidden">
+    <div class="dialog wide">
+      <div class="panel-head"><h2 id="edTitle">New sensation</h2></div>
+      <div class="ed-top">
+        <label class="field"><span>Name</span><input id="edName" type="text" maxlength="40"></label>
+        <label class="field"><span>Length</span><span class="inline"><input id="edLen" type="number" min="0.1" max="60" step="0.1"> s</span></label>
+        <label class="check"><input id="edSmooth" type="checkbox"><span>Smooth between points</span></label>
+      </div>
+      <div class="lane-head"><span>Intensity <span class="dim small">drag to draw, 0–100 %</span></span>
+        <span class="tools" id="edShapes">
+          <button data-shape="full">Full</button><button data-shape="up">Ramp up</button><button data-shape="down">Ramp down</button><button data-shape="sine">Sine</button><button data-shape="pulse">Pulse</button><button data-shape="clear">Clear</button>
+        </span>
+      </div>
+      <canvas id="edInt" class="lane tall"></canvas>
+      <div class="lane-head"><span>Pulse rate <span class="dim small">drag to draw, 1–100 Hz</span></span>
+        <span class="tools"><span id="edHover" class="dim small mono"></span> Set all to <input id="edHzAll" type="number" min="1" max="100" value="50"> Hz <button id="edHzApply">Apply</button></span>
+      </div>
+      <canvas id="edHz" class="lane"></canvas>
+      <div class="dialog-foot">
+        <span id="edNote" class="dim small"></span>
+        <div class="spacer"></div>
+        <button id="edCancel">Cancel</button>
+        <button id="edSaveNew">Save as new</button>
+        <button id="edSave" class="primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

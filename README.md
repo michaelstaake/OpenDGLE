@@ -1,0 +1,45 @@
+# OpenDGLE
+
+An open desktop controller for the DG-LAB Coyote 3.0 (Bluetooth name `47L121000`).
+Windows is the supported platform for now.
+
+## Run
+
+```
+npm install
+npm start
+```
+
+`npm run sim` starts the app against a simulated device, for working on the UI without hardware.
+`npm test` runs the protocol and engine tests.
+
+## What it does
+
+- Pick the Coyote from a Bluetooth device list. No Windows pairing is needed.
+- Two independent channels (A and B), each with its own sensation, level and limit.
+- 10 preset sensations, plus an editor for custom ones (from scratch or from a preset).
+- Session timer: hold the level, or auto-ramp by +N every X seconds up to each channel's limit.
+- `Esc` or **STOP ALL** zeroes both channels at once.
+
+## Safety behaviour
+
+- A channel's level can never exceed its limit; the limit is also written to the device as its soft limit.
+- Starting a channel eases up to the level (soft start, can be turned off). Going down is immediate.
+- If the Bluetooth link drops, playback is stopped and is never resumed automatically.
+- Closing the app sets both channels to zero before disconnecting.
+
+## Layout
+
+```
+src/backend/    Engine, protocol, sensations, storage, local HTTP + WebSocket server. Plain Node, no Electron.
+src/ui/         The interface. Static files served by the backend; talks to it over one WebSocket.
+src/electron/   Thin shell: main window, plus a hidden window that bridges Web Bluetooth to the backend.
+```
+
+The Electron window is only a browser pointed at `http://127.0.0.1:47121/`, so the same UI can later be
+served to other machines. Today the server listens on loopback only and rejects any request whose
+`Host`/`Origin` is not itself. LAN access will need authentication and TLS before the bind address is opened up.
+
+Settings and custom sensations are stored in `%APPDATA%\opendgle\data`.
+
+Protocol reference: [dungeonlab-open/dglab-bluetooth-protocol](https://github.com/dungeonlab-open/dglab-bluetooth-protocol) (`coyote/v3`).

@@ -1,0 +1,7 @@
+# Keep LF line endings in the repo and in the working tree on every platform,
+# regardless of each machine's core.autocrlf setting.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.icns binary
