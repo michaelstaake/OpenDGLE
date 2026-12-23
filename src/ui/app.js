@@ -433,6 +433,7 @@ const svgIcon = (body) => `<svg viewBox="0 0 16 16" width="14" height="14" fill=
 const ICONS = {
   copy: svgIcon('<path d="M5.5 5.5h8v8h-8z"/><path d="M3.5 10.5h-1v-8h8v1"/>'),
   edit: svgIcon('<path d="M2.5 13.5l.7-3.2 7.8-7.8 2.5 2.5-7.8 7.8z"/><path d="M9.2 4.3l2.5 2.5"/>'),
+  delete: svgIcon('<path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.5 9h7l.5-9M6.7 7v4M9.3 7v4"/>'),
 };
 
 /** A sensation or timeline row: name over details, preview canvas, buttons added with btn(). */
@@ -493,7 +494,7 @@ function renderSensationList(root, list) {
         const used = timelines.filter((t) => t.steps.some((st) => st.sensationId === s.id)).length;
         const note = used ? `\n\nIt is used in ${used} timeline${used === 1 ? '' : 's'}; those steps will be removed too.` : '';
         if (confirm(`Delete "${s.name}"?${note}`)) send('deleteSensation', { id: s.id });
-      });
+      }, ICONS.delete);
     }
     root.appendChild(row);
     drawSensation(canvas, s, { color: '#8b8b93' });
@@ -522,7 +523,7 @@ function renderTimelines() {
     btn('To B', () => send('setSource', { channel: 'B', type: 'timeline', id: t.id }));
     btn('Copy', () => openTimeline({ ...t, id: null, name: `${t.name} copy`.slice(0, 40) }), ICONS.copy);
     btn('Edit', () => openTimeline(t), ICONS.edit);
-    btn('Delete', () => { if (confirm(`Delete timeline "${t.name}"?`)) send('deleteTimeline', { id: t.id }); });
+    btn('Delete', () => { if (confirm(`Delete timeline "${t.name}"?`)) send('deleteTimeline', { id: t.id }); }, ICONS.delete);
     root.appendChild(row);
     drawTimeline(canvas, t, { color: '#8b8b93' });
   }
