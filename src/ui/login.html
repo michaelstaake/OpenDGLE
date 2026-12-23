@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in · OpenDGLE</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="modal login">
+    <form class="dialog" id="login">
+      <div class="panel-head"><div class="brand">OPEN<b>DGLE</b></div></div>
+      <label class="field"><span>Username</span><input id="username" type="text" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+      <label class="field"><span>Password</span><input id="password" type="password" maxlength="200" autocomplete="current-password" required></label>
+      <div class="dialog-foot">
+        <span id="error" class="error-text small" role="alert"></span>
+        <div class="spacer"></div>
+        <button id="submit" class="primary">Log in</button>
+      </div>
+    </form>
+  </div>
+  <script src="login.js"></script>
+</body>
+</html>

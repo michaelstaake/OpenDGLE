@@ -18,13 +18,14 @@ const waiting = new Map();
 // ------------------------------------------------------------ connection
 
 function connect() {
-  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === 'state') { state = msg.state; render(); }
     else if (msg.type === 'sensations') { sensations = msg.sensations; renderLibrary(); renderTimelines(); renderPawprints(); fillSelects(); if (state) render(); }
     else if (msg.type === 'timelines') { timelines = msg.timelines; renderTimelines(); renderPawprints(); fillSelects(); if (state) render(); }
     else if (msg.type === 'pawprints') { pawprints = msg.pawprints; renderPawprints(); }
+    else if (msg.type === 'access') onAccess(msg);
     else if (msg.type === 'audio') onAudio(msg.audio);
     else if (msg.type === 'notice') toast(msg.message);
     else if (msg.type === 'reply') {
@@ -38,8 +39,17 @@ function connect() {
     state = null;
     $('#led').className = 'led error';
     $('#connText').textContent = 'Backend offline — retrying';
-    setTimeout(connect, 1000);
+    setTimeout(reconnect, 1000);
   };
+}
+
+async function reconnect() {
+  // From another device the login may have ended, which only a normal request can tell.
+  if (location.protocol === 'https:') {
+    const res = await fetch('/session').catch(() => null);
+    if (res?.status === 401) { location.reload(); return; }
+  }
+  connect();
 }
 
 function send(cmd, args = {}) {
@@ -351,6 +361,7 @@ function renderChannel(c) {
   if (syncSlider) slider.value = ch.level;
   r('limitText').textContent = ch.limit;
   setIfIdle($(`#sLimit${c}`), ch.limit);
+  $(`#sLimit${c}`).max = me?.admin ? MAX_STRENGTH : ch.limit;
   if (document.activeElement !== r('source')) r('source').value = sourceValue(ch);
   r('randomRow').classList.toggle('hidden', ch.mode !== 'random');
   r('bandRow').classList.toggle('hidden', ch.mode !== 'audio');
@@ -846,7 +857,7 @@ $('#btnSettings').onclick = () => {
   $('#sAuto').checked = s.autoConnect;
   $('#sFreqBal').value = s.freqBalance;
   $('#sIntBal').value = s.intBalance;
-  $('#sAddr').textContent = `Local control address: http://${location.host}/ — this computer only.`;
+  if (me?.admin) send('getNetwork').then(renderNetwork); // the addresses may have changed
   $('#modalSettings').classList.remove('hidden');
 };
 $('#sClose').onclick = () => $('#modalSettings').classList.add('hidden');
@@ -855,8 +866,8 @@ $('#sAuto').onchange = (e) => send('setSettings', { autoConnect: e.target.checke
 $('#sFreqBal').onchange = (e) => send('setSettings', { freqBalance: Number(e.target.value) });
 $('#sIntBal').onchange = (e) => send('setSettings', { intBalance: Number(e.target.value) });
 for (const c of CHANNELS) {
-  $(`#sLimit${c}`).max = MAX_STRENGTH;
-  $(`#sLimit${c}`).onchange = (e) => send('setLimit', { channel: c, value: Number(e.target.value) });
+  $(`#sLimit${c}`).onchange = (e) => send('setLimit', { channel: c, value: Number(e.target.value) })
+    .catch(() => { if (state) e.target.value = state.channels[c].limit; });
 }
 
 // ------------------------------------------------------------ main
@@ -894,4 +905,4 @@ document.querySelectorAll('main > .panel .fold').forEach((b) => {
 window.addEventListener('resize', () => { render(); renderLibrary(); renderTimelines(); drawEditor(); drawTlEditor(); });
 
 buildChannels();
-window.addEventListener('DOMContentLoaded', connect); // once pawprints.js is loaded too
+window.addEventListener('DOMContentLoaded', connect); // once the other scripts are loaded too

@@ -203,10 +203,10 @@ class Engine extends EventEmitter {
 
   // ------------------------------------------------------------- commands
 
-  command(name, args = {}) {
-    const fn = this.commands[name];
-    if (!fn) throw new Error(`Unknown command: ${name}`);
-    const result = fn.call(this, args ?? {});
+  /** actor: who asks, see access.js. Code that runs inside the app has full rights. */
+  command(name, args = {}, actor = { admin: true }) {
+    if (!Object.hasOwn(this.commands, name)) throw new Error(`Unknown command: ${name}`);
+    const result = this.commands[name].call(this, args ?? {}, actor);
     this._syncAudio();
     this._changed();
     return result;
@@ -581,9 +581,11 @@ const COMMANDS = {
     ch.level = P.clamp(ch.level + int(args.delta, -P.MAX_STRENGTH, P.MAX_STRENGTH, 'delta'), 0, ch.limit);
     this._persist();
   },
-  setLimit(args) {
+  setLimit(args, actor) {
     const ch = this._chan(args);
-    ch.limit = int(args.value, 0, P.MAX_STRENGTH, 'limit');
+    const limit = int(args.value, 0, P.MAX_STRENGTH, 'limit');
+    if (limit > ch.limit && !actor.admin) throw new Error('Only an admin can raise a limit');
+    ch.limit = limit;
     ch.level = Math.min(ch.level, ch.limit);
     this._sendLimits();
     this._persist();

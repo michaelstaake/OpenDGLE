@@ -68,6 +68,25 @@ Other commands:
 | `npm run sim` | Starts the app with a simulated Coyote and Pawprints, so you can try it without hardware. |
 | `npm test` | Runs the automated tests. |
 
+### Use it from another device
+
+Browsers on other devices in the same network, such as a phone or a laptop, can use OpenDGLE while it runs on your computer. This is off until you switch it on:
+
+1. In the app, open **Settings** and find **Network** and **Users**.
+2. Under **Users**, add a user with a username and a password. Tick **Admin** if they may raise channel limits and manage users.
+3. Switch on **Remote access**. If Windows asks whether to let the app through the firewall, allow it on private networks.
+4. On the other device, open the address shown in Settings (such as `https://192.168.1.20:47150/`) and log in.
+
+The browser warns about the certificate the first time, because OpenDGLE makes its own instead of buying one. The connection is still encrypted. To be sure you reached the right computer, compare the certificate's SHA-256 fingerprint with the one in Settings, then continue past the warning.
+
+| Who | Can do |
+| --- | --- |
+| **Admin** (the app on this computer) | Everything. It has no password, can't be logged in to from another device, and nobody can change or remove it. |
+| Users with **Admin** ticked | Everything except changing the Admin account and switching remote access on or off. |
+| Other users | Control the device and edit sensations, timelines and Pawprints. They can lower a channel's limit but not raise it, and can't manage users. |
+
+Anyone you give a login can control the device, so only add people you trust. Playback does not stop when a remote browser closes or loses its connection.
+
 ### Updating
 
 If you used Git, close the app and run this in the OpenDGLE folder:
@@ -85,6 +104,7 @@ If you used the ZIP, download and extract a new one, then run `npm install` in i
 - **"running scripts is disabled on this system":** PowerShell is blocking npm's script. Use `npm.cmd` in place of `npm` (for example `npm.cmd start`), or use Command Prompt.
 - **npm can't find `package.json`:** you are in the wrong folder. `cd` to the one that contains `package.json`.
 - **"Electron failed to install correctly":** check your internet connection, delete the `node_modules\electron` folder, then run `npm install` and `npm start` again.
+- **Another device can't open the address:** check that both are on the same network (not a guest network), and that Windows Firewall allows Electron on the kind of network you are using. If Settings shows several addresses, try each one.
 - **The Coyote isn't in the list:** make sure it is switched on and nearby, Bluetooth is on in Windows, and it isn't connected to another app such as the DG-LAB phone app.
 
 ## What it does
@@ -98,11 +118,12 @@ If you used the ZIP, download and extract a new one, then run `npm install` in i
 - Session timer: hold the level, or auto-ramp by +N up to each channel's limit, either every X seconds or each time the channel's section starts over (the sensation loops, the timeline repeats, or random makes its next pick).
 - Pawprints: pair one or more DG-LAB Pawprint buttons (1.1 or 2.0) and choose what each does when it is pressed, pressed twice, held, let go, moved, or tilted out of a position you set. Actions can play or stop a channel, change or temporarily boost its level, switch what it plays, skip ahead, start or stop the session, or stop everything, each with an optional chance.
 - Sections of the main page fold away when you click their title, and stay that way next time.
+- Remote access: use it from browsers on other devices in your network, with a username and password for each person.
 - `Esc` or **STOP ALL** zeroes both channels at once.
 
 ## Safety behaviour
 
-- A channel's level can never exceed its limit (set per channel in Settings); the limit is also written to the device as its soft limit.
+- A channel's level can never exceed its limit (set per channel in Settings, and raised only by an admin); the limit is also written to the device as its soft limit.
 - Starting a channel eases up to the level (soft start, can be turned off). Going down is immediate.
 - If the Bluetooth link drops, playback is stopped and is never resumed automatically.
 - Closing the app sets both channels to zero before disconnecting.
@@ -113,16 +134,21 @@ If you used the ZIP, download and extract a new one, then run `npm install` in i
 ## Layout
 
 ```
-src/backend/    Engine, protocol, sensations, timelines, storage, local HTTP + WebSocket server. Plain Node, no Electron.
+src/backend/    Engine, protocol, sensations, timelines, storage, users, HTTP(S) + WebSocket server. Plain Node, no Electron.
 src/ui/         The interface. Static files served by the backend; talks to it over one WebSocket.
 src/electron/   Thin shell: main window, plus hidden windows that bridge Web Bluetooth (one for the Coyote, one for Pawprints) and the computer's audio to the backend.
 ```
 
-The Electron window is only a browser pointed at `http://127.0.0.1:47121/`, so the same UI can later be
-served to other machines. Today the server listens on loopback only and rejects any request whose
-`Host`/`Origin` is not itself. LAN access will need authentication and TLS before the bind address is opened up.
+The Electron window is only a browser pointed at `http://127.0.0.1:47121/`, and the same UI is served to other
+devices. There are two listeners:
 
-Settings, custom sensations, timelines and paired Pawprints are stored in `%APPDATA%\opendgle\data`.
+- **Local:** loopback only, no login, always acts as Admin. It rejects any request whose `Host`/`Origin` is not
+  itself. Any browser on this computer that opens it is Admin too.
+- **Remote:** only while remote access is on. HTTPS on port 47150 (or the next free one) with a self-signed
+  certificate, for private network addresses only, and a login for everything. Rights are checked in the backend
+  for every command. Logins last until the app closes, or 7 days.
+
+Settings, users (passwords as salted scrypt hashes), the certificate, custom sensations, timelines and paired Pawprints are stored in `%APPDATA%\opendgle\data`.
 
 Protocol reference: [dungeonlab-open/dglab-bluetooth-protocol](https://github.com/dungeonlab-open/dglab-bluetooth-protocol) (`coyote/v3`, `paw-prints/v1.1`, `paw-prints/v2`).
 

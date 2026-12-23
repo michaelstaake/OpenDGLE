@@ -15,6 +15,8 @@
       <span id="battery" class="dim"></span>
     </div>
     <div class="spacer"></div>
+    <span id="who" class="dim"></span>
+    <button id="btnLogout" class="ghost hidden">Log out</button>
     <button id="btnSettings">Settings</button>
     <button id="btnConnect">Connect</button>
     <button id="btnStopAll" class="danger">STOP ALL <kbd>Esc</kbd></button>
@@ -142,13 +144,33 @@
   <div id="modalSettings" class="modal hidden">
     <div class="dialog">
       <div class="panel-head"><h2>Settings</h2></div>
-      <label class="field"><span>Channel A limit</span><span class="inline"><input id="sLimitA" type="number" min="0" step="1"> <span class="dim small">0–200, the level can never go above this</span></span></label>
-      <label class="field"><span>Channel B limit</span><span class="inline"><input id="sLimitB" type="number" min="0" step="1"> <span class="dim small">0–200, the level can never go above this</span></span></label>
+      <label class="field"><span>Channel A limit</span><span class="inline"><input id="sLimitA" type="number" min="0" step="1"> <span id="sLimitANote" class="dim small"></span></span></label>
+      <label class="field"><span>Channel B limit</span><span class="inline"><input id="sLimitB" type="number" min="0" step="1"> <span id="sLimitBNote" class="dim small"></span></span></label>
       <label class="check row"><input id="sSoft" type="checkbox"><span>Soft start <span class="dim small">ease up to the level instead of jumping</span></span></label>
       <label class="check row"><input id="sAuto" type="checkbox"><span>Reconnect to the last Coyote and to Pawprints on launch</span></label>
       <label class="field"><span>Frequency balance</span><span class="inline"><input id="sFreqBal" type="number" min="0" max="255"> <span class="dim small">0–255, higher = stronger low-frequency throb</span></span></label>
       <label class="field"><span>Intensity balance</span><span class="inline"><input id="sIntBal" type="number" min="0" max="255"> <span class="dim small">0–255, higher = stronger low-frequency pulses</span></span></label>
-      <p class="dim small" id="sAddr"></p>
+      <div id="network" class="hidden">
+        <h2>Network</h2>
+        <label class="check row"><input id="nEnabled" type="checkbox"><span>Remote access <span class="dim small">let browsers on other devices in this network use OpenDGLE</span></span></label>
+        <div id="nHint" class="dim small"></div>
+        <div id="nError" class="error-text small" role="alert"></div>
+        <div id="nInfo">
+          <div class="dim small">Open this address on the other device and log in as one of the users below:</div>
+          <div id="nAddresses" class="mono copyable"></div>
+          <div class="dim small">The browser will warn about the certificate the first time, because OpenDGLE made it itself. To be sure it is this computer, compare its SHA-256 fingerprint:</div>
+          <div id="nFingerprint" class="mono small dim copyable"></div>
+        </div>
+        <h2>Users</h2>
+        <div class="dim small">Admins can raise channel limits and manage users. Everyone else can do the rest.</div>
+        <div id="userList"></div>
+        <form id="userAdd" class="user">
+          <input id="uName" type="text" maxlength="32" placeholder="Username" aria-label="Username of the new user" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+          <input id="uPassword" type="password" minlength="8" maxlength="200" placeholder="Password, 8 or more characters" aria-label="Password of the new user" autocomplete="new-password" required>
+          <label class="check"><input id="uAdmin" type="checkbox"><span>Admin</span></label>
+          <button>Add user</button>
+        </form>
+      </div>
       <div class="dialog-foot"><div class="spacer"></div><button id="sClose">Close</button></div>
     </div>
   </div>
@@ -239,5 +261,6 @@
   <div id="toast" class="hidden"></div>
   <script src="app.js"></script>
   <script src="pawprints.js"></script>
+  <script src="network.js"></script>
 </body>
 </html>

@@ -63,7 +63,7 @@ button.ghost:hover { color: var(--text); border-color: var(--line-strong); backg
 
 kbd { font: 11px var(--mono); border: 1px solid rgba(255, 255, 255, 0.5); padding: 0 4px; margin-left: 6px; }
 
-input[type="number"], input[type="text"], select {
+input[type="number"], input[type="text"], input[type="password"], select {
   font: inherit;
   color: var(--text);
   background: var(--bg);
@@ -71,7 +71,7 @@ input[type="number"], input[type="text"], select {
   padding: 5px 8px;
 }
 input[type="number"] { width: 72px; font-family: var(--mono); }
-input[type="text"] { width: 100%; user-select: text; }
+input[type="text"], input[type="password"] { width: 100%; user-select: text; }
 select { width: 100%; padding: 7px 8px; }
 input:disabled, select:disabled { color: #55555c; border-color: var(--line); }
 
@@ -258,3 +258,38 @@ main { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: co
 .pw-rule button { padding: 4px 9px; font-size: 12px; }
 .pw-rule .dim { flex-basis: 100%; }
 @media (max-width: 1000px) { .paw { grid-template-columns: 200px 1fr auto; } }
+
+/* ------------------------------------------------------------ network and login */
+.error-text { color: var(--danger); }
+.copyable { user-select: text; white-space: pre-line; overflow-wrap: anywhere; margin: 4px 0 10px; }
+#network { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+#network h2 { margin-bottom: 12px; }
+#network #nInfo + h2 { margin-top: 18px; }
+.user { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+#userList { margin-top: 10px; }
+.user .name { width: 124px; flex: none; overflow-wrap: anywhere; }
+.user button { padding: 4px 9px; font-size: 12px; }
+.user button.icon { display: inline-flex; align-items: center; padding: 4px 7px; }
+.user-password { display: flex; gap: 8px; flex-basis: 100%; }
+#uName { width: 124px; }
+#uPassword { flex: 1; width: 160px; }
+.login { background: var(--bg); }
+.login .dialog { width: 400px; }
+
+/* ------------------------------------------------------------ phones */
+@media (max-width: 760px) {
+  #top { flex-wrap: wrap; }
+  #top .spacer { display: none; }
+  #conn { margin-left: 0; flex: 1; }
+  #btnStopAll { flex: 1; }
+  main { padding: 10px; }
+  .panel-head, .au-row { flex-wrap: wrap; }
+  .timer-form { min-width: 0; flex-basis: 100%; }
+  .field { flex-wrap: wrap; }
+  .level-row { flex-wrap: wrap; }
+  .lib-row, .paw { grid-template-columns: minmax(0, 1fr) auto; }
+  .lib-row canvas, .paw > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .tl-step { grid-template-columns: 28px minmax(0, 1fr); }
+  .tl-step > :nth-child(n+3) { grid-column: 2; }
+  .modal { padding: 8px; }
+}

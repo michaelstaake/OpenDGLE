@@ -6,6 +6,7 @@ const path = require('node:path');
 const { app, BrowserWindow, shell } = require('electron');
 const { Engine } = require('../backend/engine');
 const { Store } = require('../backend/store');
+const { Access } = require('../backend/access');
 const { createServer } = require('../backend/server');
 const { SimTransport } = require('../backend/sim-transport');
 const { SimPawprints } = require('../backend/sim-pawprints');
@@ -35,7 +36,7 @@ async function boot() {
   transport = SIMULATE ? new SimTransport() : new BleTransport();
   pawprints = SIMULATE ? new SimPawprints({ demo: true }) : new PawprintTransport();
   engine = new Engine({ transport, store, audioSource: new AudioCapture(), pawprints });
-  server = createServer({ engine, uiDir: path.join(__dirname, '..', 'ui') });
+  server = createServer({ engine, access: new Access({ store }), uiDir: path.join(__dirname, '..', 'ui') });
   const port = await server.listen();
   const url = `http://127.0.0.1:${port}/`;
   console.log(`[opendgle] UI at ${url}${SIMULATE ? ' (simulated device)' : ''}`);
