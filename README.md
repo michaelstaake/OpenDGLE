@@ -46,3 +46,7 @@ served to other machines. Today the server listens on loopback only and rejects 
 Settings, custom sensations and timelines are stored in `%APPDATA%\opendgle\data`.
 
 Protocol reference: [dungeonlab-open/dglab-bluetooth-protocol](https://github.com/dungeonlab-open/dglab-bluetooth-protocol) (`coyote/v3`).
+
+## License
+
+Public domain, under the [Unlicense](LICENSE).
