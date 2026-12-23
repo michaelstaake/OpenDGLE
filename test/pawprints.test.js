@@ -325,7 +325,7 @@ test('rules saved by older versions are carried over once', async () => {
   }
 });
 
-test('disabling Pawprints features lets go, disconnects and is remembered', async () => {
+test('hiding Pawprints features lets go, disconnects and is remembered', async () => {
   const { engine, paws, dir, rules, arm, press, ticks, A } = await rig();
   rules([{ trigger: 'press', action: 'play', channel: 'A', until: 'end' }]);
   arm();
@@ -336,8 +336,8 @@ test('disabling Pawprints features lets go, disconnects and is remembered', asyn
   assert.strictEqual(paws.connected.size, 0);
   const { armed, scan, live } = engine.state().pawprints;
   assert.deepStrictEqual([armed, scan.active, live[V1].wanted, live[V1].status], [false, false, false, 'disconnected']);
-  assert.throws(() => arm(), /disabled/);
-  assert.throws(() => engine.command('pawScan'), /disabled/);
+  assert.throws(() => arm(), /hidden in Settings/);
+  assert.throws(() => engine.command('pawScan'), /hidden in Settings/);
   engine.store.flush();
 
   const again = new SimPawprints({ delay: 1 });

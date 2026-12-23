@@ -119,7 +119,7 @@ class Pawprints {
     this._syncWanted();
   }
 
-  /** The features were disabled: let go of everything and drop every link. */
+  /** The features were hidden: let go of everything and drop every link. */
   shutOff() {
     this.disarm();
     this.pairing = null;
@@ -145,7 +145,7 @@ class Pawprints {
 
   _need() {
     if (!this.transport) throw new Error('Pawprints are not available here');
-    if (this.disabled) throw new Error('Pawprints features are disabled in Settings');
+    if (this.disabled) throw new Error('Pawprints features are hidden in Settings');
   }
 
   state() {
