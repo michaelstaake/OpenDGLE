@@ -9,6 +9,7 @@ const MAX_STRENGTH = 200;
 
 let state = null;
 let sensations = [];
+let timelines = [];
 let ws = null;
 let nextId = 1;
 const waiting = new Map();
@@ -20,7 +21,8 @@ function connect() {
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === 'state') { state = msg.state; render(); }
-    else if (msg.type === 'sensations') { sensations = msg.sensations; renderLibrary(); fillSelects(); if (state) render(); }
+    else if (msg.type === 'sensations') { sensations = msg.sensations; renderLibrary(); renderTimelines(); fillSelects(); if (state) render(); }
+    else if (msg.type === 'timelines') { timelines = msg.timelines; renderTimelines(); fillSelects(); if (state) render(); }
     else if (msg.type === 'notice') toast(msg.message);
     else if (msg.type === 'reply') {
       const w = waiting.get(msg.id);
@@ -99,7 +101,49 @@ function drawSensation(canvas, s, { color = '#e8e8ea', playhead = -1, dimmed = f
   }
 }
 
+const timelineById = (id) => timelines.find((t) => t.id === id);
+const tlTotal = (tl) => tl.steps.reduce((sum, s) => sum + s.durationSec, 0);
+const fmtSec = (sec) => `${Math.round(sec * 10) / 10} s`;
+
+/** A whole timeline: each step's sensation repeated for the step's time, with a divider between steps. */
+function drawTimeline(canvas, tl, { color = '#e8e8ea', playheadSec = -1, dimmed = false } = {}) {
+  const ctx = fit(canvas);
+  const { width: w, height: h } = canvas;
+  ctx.clearRect(0, 0, w, h);
+  if (!tl || !tl.steps.length) return;
+  const total = tlTotal(tl);
+  const dpr = window.devicePixelRatio || 1;
+  const col = Math.max(1, Math.round(2 * dpr));
+  let start = 0;
+  tl.steps.forEach((step, k) => {
+    const s = sensationById(step.sensationId);
+    const x0 = Math.round((start / total) * w), x1 = Math.round(((start + step.durationSec) / total) * w);
+    if (s) {
+      ctx.globalAlpha = dimmed ? 0.45 : 1;
+      ctx.fillStyle = color;
+      for (let x = x0; x < x1; x += col) {
+        const p = s.points[Math.floor(((x - x0) / w) * total * 10) % s.points.length];
+        const bh = (p.i / 100) * (h - 2);
+        ctx.fillRect(x, h - bh, Math.min(col, x1 - x), bh);
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (k > 0) {
+      ctx.fillStyle = '#5a5a62';
+      ctx.fillRect(x0, 0, Math.max(1, Math.round(dpr)), h);
+    }
+    start += step.durationSec;
+  });
+  if (playheadSec >= 0) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.min(w - 2, Math.floor((playheadSec / total) * w)), 0, Math.max(2, dpr), h);
+  }
+}
+
 // ------------------------------------------------------------ channels
+
+const POOL_LABEL = { sensations: 'Sensations', timelines: 'Timelines', both: 'Both' };
+const sourceValue = (ch) => (ch.mode === 'random' ? 'random' : ch.mode === 'timeline' ? `timeline:${ch.timelineId}` : `sensation:${ch.sensationId}`);
 
 function buildChannels() {
   const root = $('#channels');
@@ -119,8 +163,17 @@ function buildChannels() {
       <div class="meter"><div class="fill" data-r="fill"></div><div class="limit" data-r="limitMark"></div></div>
       <input type="range" min="0" max="${MAX_STRENGTH}" step="1" data-r="slider" aria-label="Channel ${c} level">
       <div class="ch-row"><span class="lbl">Limit</span><input type="number" min="0" max="${MAX_STRENGTH}" step="1" data-r="limit" aria-label="Channel ${c} limit"><span class="dim small">the level can never go above this</span></div>
-      <div class="ch-row"><span class="lbl">Sensation</span><select data-r="sensation" aria-label="Channel ${c} sensation"></select></div>
+      <div class="ch-row"><span class="lbl">Play</span><select data-r="source" aria-label="Channel ${c}: what to play"></select></div>
+      <div class="ch-row" data-r="randomRow">
+        <span class="lbl">Pick from</span>
+        <span class="seg" data-r="pool">${Object.entries(POOL_LABEL).map(([k, v]) => `<button data-pool="${k}">${v}</button>`).join('')}</span>
+        <span class="inline small" title="How long a randomly picked sensation plays. A randomly picked timeline plays through once.">
+          <input type="number" min="1" max="600" step="1" data-r="rMin" aria-label="Channel ${c} random minimum seconds"> to
+          <input type="number" min="1" max="600" step="1" data-r="rMax" aria-label="Channel ${c} random maximum seconds"> s each
+        </span>
+      </div>
       <canvas class="preview" data-r="preview"></canvas>
+      <div class="now dim small" data-r="now"></div>
       <div class="ch-actions"><button class="primary big" data-r="play">Play</button></div>`;
     root.appendChild(el);
     const r = (name) => $(`[data-r="${name}"]`, el);
@@ -130,25 +183,71 @@ function buildChannels() {
     });
     r('slider').oninput = (e) => send('setLevel', { channel: c, value: Number(e.target.value) });
     r('limit').onchange = (e) => send('setLimit', { channel: c, value: Number(e.target.value) });
-    r('sensation').onchange = (e) => send('setSensation', { channel: c, id: e.target.value });
+    r('source').onchange = (e) => {
+      const v = e.target.value, cut = v.indexOf(':');
+      send('setSource', cut < 0 ? { channel: c, type: v } : { channel: c, type: v.slice(0, cut), id: v.slice(cut + 1) });
+    };
+    r('pool').onclick = (e) => { if (e.target.dataset.pool) send('setRandom', { channel: c, pool: e.target.dataset.pool }); };
+    r('rMin').onchange = (e) => send('setRandom', { channel: c, minSec: Number(e.target.value), maxSec: Math.max(Number(e.target.value), Number(r('rMax').value)) });
+    r('rMax').onchange = (e) => send('setRandom', { channel: c, maxSec: Number(e.target.value), minSec: Math.min(Number(e.target.value), Number(r('rMin').value)) });
     r('play').onclick = () => send(state?.channels[c].playing ? 'stop' : 'play', { channel: c });
   }
 }
 
 function fillSelects() {
   for (const c of CHANNELS) {
-    const sel = $(`.channel[data-ch="${c}"] [data-r="sensation"]`);
-    const current = state?.channels[c].sensationId ?? sel.value;
+    const sel = $(`.channel[data-ch="${c}"] [data-r="source"]`);
+    const current = state ? sourceValue(state.channels[c]) : sel.value;
     sel.textContent = '';
-    for (const [label, list] of [['Presets', sensations.filter((s) => s.builtin)], ['Custom', sensations.filter((s) => !s.builtin)]]) {
-      if (!list.length) continue;
-      const group = document.createElement('optgroup');
-      group.label = label;
-      for (const s of list) group.appendChild(new Option(s.name, s.id));
-      sel.appendChild(group);
-    }
+    sel.appendChild(new Option('Random', 'random'));
+    appendGroup(sel, 'Timelines', timelines, 'timeline:');
+    appendSensationGroups(sel, 'sensation:');
     sel.value = current;
   }
+}
+
+function appendGroup(sel, label, list, prefix = '') {
+  if (!list.length) return;
+  const group = document.createElement('optgroup');
+  group.label = label;
+  for (const item of list) group.appendChild(new Option(item.name, prefix + item.id));
+  sel.appendChild(group);
+}
+
+function appendSensationGroups(sel, prefix = '') {
+  appendGroup(sel, 'Preset sensations', sensations.filter((s) => s.builtin), prefix);
+  appendGroup(sel, 'Custom sensations', sensations.filter((s) => !s.builtin), prefix);
+}
+
+/** Draw what the channel is playing (or would play) and describe it in one line. */
+function renderNow(c, ch, r) {
+  const now = ch.now;
+  const opts = { color: COLORS[c], dimmed: !ch.playing };
+  const tl = timelineById(now ? now.timelineId : ch.mode === 'timeline' ? ch.timelineId : null);
+  const random = ch.mode === 'random';
+  let text = '';
+  if (tl) {
+    let playheadSec = -1;
+    if (now && tl.steps[now.step]) {
+      const step = tl.steps[now.step];
+      playheadSec = tl.steps.slice(0, now.step).reduce((sum, s) => sum + s.durationSec, 0) + now.elapsed / 10;
+      const left = Math.max(0, step.durationSec - now.elapsed / 10);
+      text = `${random ? 'Random · ' : ''}${tl.name} · step ${now.step + 1}/${tl.steps.length} · ${sensationById(step.sensationId)?.name ?? '?'} · ${Math.ceil(left)} s left`;
+    } else {
+      text = `${tl.steps.length} step${tl.steps.length === 1 ? '' : 's'} · ${fmtSec(tlTotal(tl))}, then it repeats`;
+    }
+    drawTimeline(r('preview'), tl, { ...opts, playheadSec });
+  } else if (now || !random) {
+    const s = sensationById(now ? now.sensationId : ch.sensationId);
+    drawSensation(r('preview'), s, { ...opts, playhead: now ? now.pos : -1 });
+    if (s) text = random ? `Random · ${s.name}` : `${s.name} · ${fmtSec(s.points.length / 10)} loop`;
+  } else {
+    drawSensation(r('preview'), null);
+    const each = `${ch.random.minSec}–${ch.random.maxSec} s each`;
+    text = { sensations: `Random sensations, ${each}`, timelines: 'Random timelines, each played once', both: `Random sensations (${each}) and timelines` }[ch.random.pool];
+    if (ch.random.pool !== 'sensations' && !timelines.length) text = `No timelines saved yet — random sensations, ${each}`;
+  }
+  r('now').textContent = text;
 }
 
 const setIfIdle = (input, value) => {
@@ -168,7 +267,11 @@ function renderChannel(c) {
   const slider = r('slider');
   if (document.activeElement !== slider || Number(slider.value) > ch.limit) slider.value = ch.level;
   setIfIdle(r('limit'), ch.limit);
-  if (document.activeElement !== r('sensation')) r('sensation').value = ch.sensationId;
+  if (document.activeElement !== r('source')) r('source').value = sourceValue(ch);
+  r('randomRow').classList.toggle('hidden', ch.mode !== 'random');
+  r('pool').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.pool === ch.random.pool));
+  setIfIdle(r('rMin'), ch.random.minSec);
+  setIfIdle(r('rMax'), ch.random.maxSec);
 
   const status = r('status');
   status.textContent = ch.playing ? 'PLAYING' : 'IDLE';
@@ -179,9 +282,7 @@ function renderChannel(c) {
   play.className = ch.playing ? 'stop big' : 'primary big';
   play.disabled = !connected && !ch.playing;
 
-  drawSensation(r('preview'), sensationById(ch.sensationId), {
-    color: COLORS[c], playhead: ch.playing ? ch.pos : -1, dimmed: !ch.playing,
-  });
+  renderNow(c, ch, r);
 }
 
 // ------------------------------------------------------------ top bar
@@ -337,14 +438,18 @@ function renderLibrary() {
       b.onclick = fn;
       acts.appendChild(b);
     };
-    btn('To A', () => send('setSensation', { channel: 'A', id: s.id }));
-    btn('To B', () => send('setSensation', { channel: 'B', id: s.id }));
+    btn('To A', () => send('setSource', { channel: 'A', type: 'sensation', id: s.id }));
+    btn('To B', () => send('setSource', { channel: 'B', type: 'sensation', id: s.id }));
     if (s.builtin) {
       btn('Customize', () => openEditor({ ...s, id: null, name: `${s.name} copy` }));
     } else {
       btn('Edit', () => openEditor(s));
       btn('Duplicate', () => openEditor({ ...s, id: null, name: `${s.name} copy`.slice(0, 40) }));
-      btn('Delete', () => { if (confirm(`Delete "${s.name}"?`)) send('deleteSensation', { id: s.id }); });
+      btn('Delete', () => {
+        const used = timelines.filter((t) => t.steps.some((st) => st.sensationId === s.id)).length;
+        const note = used ? `\n\nIt is used in ${used} timeline${used === 1 ? '' : 's'}; those steps will be removed too.` : '';
+        if (confirm(`Delete "${s.name}"?${note}`)) send('deleteSensation', { id: s.id });
+      });
     }
     row.append(name, meta, canvas, acts);
     root.appendChild(row);
@@ -355,6 +460,152 @@ $('#btnNew').onclick = () => openEditor({
   id: null, name: 'My sensation', smooth: false,
   points: Array.from({ length: 20 }, () => ({ hz: 50, i: 50 })),
 });
+
+// ------------------------------------------------------------ timelines
+
+function renderTimelines() {
+  const root = $('#timelineList');
+  root.textContent = '';
+  if (!timelines.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-note';
+    empty.textContent = 'No timelines yet. A timeline plays several sensations one after another — presets, your own, or the same one more than once.';
+    root.appendChild(empty);
+    return;
+  }
+  for (const t of timelines) {
+    const row = document.createElement('div');
+    row.className = 'lib-row';
+    const name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = t.name;
+    name.title = t.name;
+    const meta = document.createElement('div');
+    meta.className = 'lib-meta';
+    const count = document.createElement('span');
+    count.textContent = `${t.steps.length} step${t.steps.length === 1 ? '' : 's'}`;
+    const len = document.createElement('span');
+    len.textContent = fmtSec(tlTotal(t));
+    meta.append(count, len);
+    const canvas = document.createElement('canvas');
+    const acts = document.createElement('div');
+    acts.className = 'acts';
+    const btn = (label, fn) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.className = 'ghost';
+      b.onclick = fn;
+      acts.appendChild(b);
+    };
+    btn('To A', () => send('setSource', { channel: 'A', type: 'timeline', id: t.id }));
+    btn('To B', () => send('setSource', { channel: 'B', type: 'timeline', id: t.id }));
+    btn('Edit', () => openTimeline(t));
+    btn('Duplicate', () => openTimeline({ ...t, id: null, name: `${t.name} copy`.slice(0, 40) }));
+    btn('Delete', () => { if (confirm(`Delete timeline "${t.name}"?`)) send('deleteTimeline', { id: t.id }); });
+    row.append(name, meta, canvas, acts);
+    root.appendChild(row);
+    drawTimeline(canvas, t, { color: '#8b8b93' });
+  }
+}
+$('#btnNewTl').onclick = () => openTimeline({
+  id: null, name: 'My timeline', steps: [{ sensationId: sensations[0]?.id, durationSec: 10 }],
+});
+
+let tled = null;
+
+function openTimeline(t) {
+  tled = { id: t.id ?? null, name: t.name, steps: t.steps.map((s) => ({ ...s })) };
+  $('#tlTitle').textContent = tled.id ? 'Edit timeline' : 'New timeline';
+  $('#tlName').value = tled.name;
+  $('#tlSave').classList.toggle('hidden', !tled.id);
+  $('#tlSaveNew').className = tled.id ? '' : 'primary';
+  $('#tlSaveNew').textContent = tled.id ? 'Save as new' : 'Save';
+  $('#modalTimeline').classList.remove('hidden');
+  renderTlSteps();
+  $('#tlName').select();
+}
+
+function closeTimeline() {
+  tled = null;
+  $('#modalTimeline').classList.add('hidden');
+}
+
+function drawTlEditor() {
+  if (!tled) return;
+  drawTimeline($('#tlPreview'), tled);
+  $('#tlTotal').textContent = `${tled.steps.length} step${tled.steps.length === 1 ? '' : 's'} · ${fmtSec(tlTotal(tled))}`;
+}
+
+function renderTlSteps() {
+  const root = $('#tlSteps');
+  root.textContent = '';
+  tled.steps.forEach((step, k) => {
+    const row = document.createElement('div');
+    row.className = 'tl-step';
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = k + 1;
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', `Step ${k + 1} sensation`);
+    appendSensationGroups(sel);
+    sel.value = step.sensationId;
+    sel.onchange = () => { step.sensationId = sel.value; drawTlEditor(); };
+    const dur = document.createElement('span');
+    dur.className = 'inline';
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0.1';
+    input.max = '600';
+    input.step = '0.5';
+    input.value = step.durationSec;
+    input.setAttribute('aria-label', `Step ${k + 1} seconds`);
+    input.onchange = () => {
+      step.durationSec = Math.min(600, Math.max(0.1, Math.round(Number(input.value) * 10) / 10 || 0.1));
+      input.value = step.durationSec;
+      drawTlEditor();
+    };
+    dur.append('for ', input, ' s');
+    const acts = document.createElement('div');
+    acts.className = 'acts';
+    const btn = (label, title, fn, disabled = false) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.title = title;
+      b.className = 'ghost';
+      b.disabled = disabled;
+      b.onclick = () => { fn(); renderTlSteps(); };
+      acts.appendChild(b);
+    };
+    const swap = (a, b) => { [tled.steps[a], tled.steps[b]] = [tled.steps[b], tled.steps[a]]; };
+    btn('↑', 'Move up', () => swap(k, k - 1), k === 0);
+    btn('↓', 'Move down', () => swap(k, k + 1), k === tled.steps.length - 1);
+    btn('Duplicate', 'Add a copy of this step below', () => tled.steps.splice(k + 1, 0, { ...step }), tled.steps.length >= 100);
+    btn('Remove', 'Remove this step', () => tled.steps.splice(k, 1), tled.steps.length === 1);
+    row.append(num, sel, dur, acts);
+    root.appendChild(row);
+  });
+  $('#tlAdd').disabled = tled.steps.length >= 100;
+  drawTlEditor();
+}
+
+$('#tlAdd').onclick = () => {
+  const last = tled.steps[tled.steps.length - 1];
+  tled.steps.push({ sensationId: last?.sensationId ?? sensations[0]?.id, durationSec: last?.durationSec ?? 10 });
+  renderTlSteps();
+  $('#tlSteps').scrollTop = $('#tlSteps').scrollHeight;
+};
+
+async function saveTimeline(asNew) {
+  const timeline = { id: asNew ? null : tled.id, name: $('#tlName').value, steps: tled.steps };
+  try {
+    await send('saveTimeline', { timeline });
+    toast(`Saved "${timeline.name.trim()}"`);
+    closeTimeline();
+  } catch { /* toast already shown */ }
+}
+$('#tlSave').onclick = () => saveTimeline(false);
+$('#tlSaveNew').onclick = () => saveTimeline(true);
+$('#tlCancel').onclick = closeTimeline;
 
 // ------------------------------------------------------------ editor
 
@@ -509,7 +760,7 @@ function render() {
   renderTimer();
 }
 
-window.addEventListener('resize', () => { render(); renderLibrary(); drawEditor(); });
+window.addEventListener('resize', () => { render(); renderLibrary(); renderTimelines(); drawEditor(); drawTlEditor(); });
 
 buildChannels();
 connect();

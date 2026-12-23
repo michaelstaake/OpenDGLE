@@ -196,3 +196,20 @@ main { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: co
 
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--raised); border: 1px solid var(--line-strong); padding: 10px 16px; z-index: 20; max-width: 80%; }
 #toast.error { border-color: var(--danger); }
+
+/* ------------------------------------------------------------ timelines */
+.now { margin-top: 6px; min-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-row .seg button { padding: 5px 10px; font-size: 12px; }
+.ch-row input[type="number"] { width: 60px; }
+.empty-note { color: var(--dim); padding: 10px 0 2px; border-top: 1px solid var(--line); }
+.tl-preview { display: block; width: 100%; height: 64px; background: var(--bg); border: 1px solid var(--line); margin: 12px 0 8px; }
+#tlSteps { max-height: 44vh; overflow: auto; }
+.tl-step { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.tl-step .num { font: 12px var(--mono); color: var(--dim); }
+.tl-step .acts { display: flex; gap: 6px; }
+.tl-step .acts button { padding: 4px 9px; font-size: 12px; }
+.tl-add { display: flex; align-items: center; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ed-top #tlName { width: 260px; }
+.ch-row { flex-wrap: wrap; }
+.ch-row .inline { flex-wrap: nowrap; white-space: nowrap; }
+.ch-row .inline input[type="number"] { width: 52px; padding: 4px 6px; }

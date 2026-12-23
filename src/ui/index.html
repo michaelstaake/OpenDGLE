@@ -64,6 +64,14 @@
       <div class="progress"><div id="timerBar"></div></div>
     </section>
 
+    <section class="panel" id="timelines">
+      <div class="panel-head">
+        <h2>Timelines</h2>
+        <button id="btnNewTl">New timeline</button>
+      </div>
+      <div id="timelineList"></div>
+    </section>
+
     <section class="panel" id="library">
       <div class="panel-head">
         <h2>Sensations</h2>
@@ -122,6 +130,27 @@
         <button id="edCancel">Cancel</button>
         <button id="edSaveNew">Save as new</button>
         <button id="edSave" class="primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalTimeline" class="modal hidden">
+    <div class="dialog wide">
+      <div class="panel-head"><h2 id="tlTitle">New timeline</h2><span id="tlTotal" class="dim small mono"></span></div>
+      <div class="ed-top">
+        <label class="field"><span>Name</span><input id="tlName" type="text" maxlength="40"></label>
+      </div>
+      <canvas id="tlPreview" class="tl-preview"></canvas>
+      <div id="tlSteps"></div>
+      <div class="tl-add">
+        <button id="tlAdd">Add step</button>
+        <span class="dim small">Each step repeats its sensation for the time given, then the next step starts. The timeline starts over when it reaches the end.</span>
+      </div>
+      <div class="dialog-foot">
+        <div class="spacer"></div>
+        <button id="tlCancel">Cancel</button>
+        <button id="tlSaveNew">Save as new</button>
+        <button id="tlSave" class="primary">Save</button>
       </div>
     </div>
   </div>

@@ -7,8 +7,10 @@ const { EventEmitter } = require('node:events');
 const crypto = require('node:crypto');
 const P = require('./protocol');
 const { PRESETS, sanitize, frameAt } = require('./sensations');
+const { sanitizeTimeline, cleanRandom } = require('./timelines');
 
 const CHANNELS = ['A', 'B'];
+const MODES = ['sensation', 'timeline', 'random']; // what a channel plays
 const SOFT_START_STEP = 3; // strength levels per 100 ms while ramping up to the target
 const ACK_TIMEOUT_TICKS = 6;
 const AUTO_CONNECT_TIMEOUT_MS = 15000;
@@ -20,13 +22,15 @@ const int = (v, lo, hi, what) => {
 };
 
 class Engine extends EventEmitter {
-  constructor({ transport, store }) {
+  constructor({ transport, store, rng = Math.random }) {
     super();
     this.transport = transport;
     this.store = store;
+    this.rng = rng;
 
     const saved = store.load('settings', {});
     this.custom = store.load('sensations', []).filter((s) => s && s.id && Array.isArray(s.points));
+    this.timelines = store.load('timelines', []).filter((t) => t && t.id && Array.isArray(t.steps) && t.steps.length);
 
     this.conn = { status: 'disconnected', name: null, id: null, battery: null, error: null };
     this.scan = { devices: [] };
@@ -44,9 +48,12 @@ class Engine extends EventEmitter {
       this.ch[c] = {
         level: P.clamp(s.level ?? 0, 0, limit),
         limit,
+        mode: MODES.includes(s.mode) && (s.mode !== 'timeline' || this._timeline(s.timelineId)) ? s.mode : 'sensation',
         sensationId: this._sensation(s.sensationId) ? s.sensationId : PRESETS[0].id,
+        timelineId: this._timeline(s.timelineId) ? s.timelineId : null,
+        random: cleanRandom(s.random),
         playing: false,
-        pos: 0,
+        cur: null,    // the segment being played: { sid, pos, left, elapsed, tlId, step }
         out: 0,       // strength we currently want on the device (after soft start)
         actual: null, // strength the device last reported
       };
@@ -116,11 +123,19 @@ class Engine extends EventEmitter {
     return PRESETS.find((s) => s.id === id) ?? this.custom?.find((s) => s.id === id) ?? null;
   }
 
+  _timeline(id) {
+    return this.timelines.find((t) => t.id === id) ?? null;
+  }
+
   state() {
     const channels = {};
     for (const c of CHANNELS) {
-      const { level, limit, sensationId, playing, pos, out, actual } = this.ch[c];
-      channels[c] = { level, limit, sensationId, playing, pos, out, actual };
+      const { level, limit, mode, sensationId, timelineId, random, playing, cur, out, actual } = this.ch[c];
+      // "now" is what is actually coming out, which in timeline and random mode changes by itself.
+      const now = playing && cur
+        ? { sensationId: cur.sid, timelineId: cur.tlId, step: cur.step, elapsed: cur.elapsed, pos: cur.pos }
+        : null;
+      channels[c] = { level, limit, mode, sensationId, timelineId, random, playing, now, out, actual };
     }
     return {
       conn: { ...this.conn },
@@ -142,8 +157,8 @@ class Engine extends EventEmitter {
   _persist() {
     const channels = {};
     for (const c of CHANNELS) {
-      const { level, limit, sensationId } = this.ch[c];
-      channels[c] = { level, limit, sensationId };
+      const { level, limit, mode, sensationId, timelineId, random } = this.ch[c];
+      channels[c] = { level, limit, mode, sensationId, timelineId, random };
     }
     this.store.save('settings', {
       channels, timer: this.timer.config, settings: this.settings, lastDevice: this.lastDevice,
@@ -175,8 +190,71 @@ class Engine extends EventEmitter {
     this.timer.running = false;
   }
 
+  // ------------------------------------------------------------- playback
+
+  /** The sensation to send this tick, moving on to the next segment when one runs out. */
+  _current(ch) {
+    for (let tries = 0; tries < 128; tries++) {
+      if (!ch.cur || ch.cur.left <= 0) ch.cur = this._nextSegment(ch);
+      if (!ch.cur) return null;
+      const s = this._sensation(ch.cur.sid);
+      if (s) return s;
+      ch.cur.left = 0; // the sensation is gone: skip this segment
+      if (ch.mode === 'sensation') return null;
+    }
+    return null;
+  }
+
+  _nextSegment(ch) {
+    const prev = ch.cur;
+    const seg = (sid, left, tlId = null, step = -1) => ({ sid, pos: 0, left, elapsed: 0, tlId, step });
+    const stepOf = (tl, k) => seg(tl.steps[k].sensationId, Math.round(tl.steps[k].durationSec * 10), tl.id, k);
+
+    if (ch.mode === 'sensation') return seg(ch.sensationId, Infinity);
+    if (ch.mode === 'timeline') {
+      const tl = this._timeline(ch.timelineId);
+      if (!tl) return null;
+      return stepOf(tl, prev && prev.tlId === tl.id ? (prev.step + 1) % tl.steps.length : 0);
+    }
+
+    // Random. A randomly chosen timeline is played through once before the next pick.
+    if (prev?.tlId) {
+      const tl = this._timeline(prev.tlId);
+      if (tl && prev.step + 1 < tl.steps.length) return stepOf(tl, prev.step + 1);
+    }
+    const last = prev ? prev.tlId ?? prev.sid : null;
+    const pick = (list) => {
+      const pool = list.length > 1 ? list.filter((x) => x.id !== last) : list; // no immediate repeats
+      return pool[Math.min(pool.length - 1, Math.floor(this.rng() * pool.length))];
+    };
+    const { pool, minSec, maxSec } = ch.random;
+    // With no saved timelines, random falls back to sensations.
+    const useTimeline = this.timelines.length > 0 && (pool === 'timelines' || (pool === 'both' && this.rng() < 0.5));
+    if (useTimeline) return stepOf(pick(this.timelines), 0);
+    const lo = minSec * 10, hi = maxSec * 10;
+    return seg(pick(this.sensations()).id, lo + Math.floor(this.rng() * (hi - lo + 1)));
+  }
+
+  /** Make channels restart their segment if what they are playing was edited or removed. */
+  _resetPlayback(match) {
+    for (const c of CHANNELS) {
+      if (this.ch[c].cur && match(this.ch[c].cur)) this.ch[c].cur = null;
+    }
+  }
+
   get commands() {
     return COMMANDS;
+  }
+
+  _removeTimeline(id) {
+    this.timelines = this.timelines.filter((t) => t.id !== id);
+    for (const c of CHANNELS) {
+      const ch = this.ch[c];
+      if (ch.timelineId !== id) continue;
+      if (ch.mode === 'timeline') { ch.playing = false; ch.out = 0; ch.mode = 'sensation'; }
+      ch.timelineId = null;
+    }
+    this._resetPlayback((cur) => cur.tlId === id);
   }
 
   // ------------------------------------------------------------ transport
@@ -253,13 +331,16 @@ class Engine extends EventEmitter {
       const ch = this.ch[c];
       frames[c] = null;
       if (ch.playing) {
-        const s = this._sensation(ch.sensationId);
+        const s = this._current(ch);
         if (!s) {
           ch.playing = false;
         } else {
-          ch.pos %= s.points.length;
-          frames[c] = frameAt(s, ch.pos);
-          ch.pos = (ch.pos + 1) % s.points.length;
+          const cur = ch.cur;
+          cur.pos %= s.points.length;
+          frames[c] = frameAt(s, cur.pos);
+          cur.pos = (cur.pos + 1) % s.points.length;
+          cur.left--;
+          cur.elapsed++;
         }
       }
       const target = ch.playing ? Math.min(ch.level, ch.limit) : 0;
@@ -351,17 +432,31 @@ const COMMANDS = {
     this._sendLimits();
     this._persist();
   },
-  setSensation(args) {
+  /** Choose what a channel plays: one sensation, a timeline, or random. */
+  setSource(args) {
     const ch = this._chan(args);
-    if (!this._sensation(args.id)) throw new Error('Unknown sensation');
-    ch.sensationId = args.id;
-    ch.pos = 0;
+    if (args.type === 'sensation') {
+      if (!this._sensation(args.id)) throw new Error('Unknown sensation');
+      ch.sensationId = args.id;
+    } else if (args.type === 'timeline') {
+      if (!this._timeline(args.id)) throw new Error('Unknown timeline');
+      ch.timelineId = args.id;
+    } else if (args.type !== 'random') {
+      throw new Error('Unknown source');
+    }
+    ch.mode = args.type;
+    ch.cur = null;
+    this._persist();
+  },
+  setRandom(args) {
+    const ch = this._chan(args);
+    ch.random = cleanRandom(args, ch.random);
     this._persist();
   },
   play(args) {
     const ch = this._chan(args);
     this._requireConnected();
-    if (!ch.playing) { ch.playing = true; ch.pos = 0; }
+    if (!ch.playing) { ch.playing = true; ch.cur = null; }
   },
   stop(args) {
     const ch = this._chan(args);
@@ -395,7 +490,7 @@ const COMMANDS = {
     const chans = CHANNELS.filter((c) => cfg.channels[c]);
     if (chans.length === 0) throw new Error('Select at least one channel for the session');
     for (const c of chans) {
-      if (!this.ch[c].playing) { this.ch[c].playing = true; this.ch[c].pos = 0; }
+      if (!this.ch[c].playing) { this.ch[c].playing = true; this.ch[c].cur = null; }
     }
     this.timer.elapsed = 0;
     this.timer.running = true;
@@ -420,6 +515,7 @@ const COMMANDS = {
       this.custom.push(saved);
     }
     this.store.save('sensations', this.custom);
+    this._resetPlayback((cur) => cur.sid === saved.id);
     this.emit('sensations');
     return { id: saved.id };
   },
@@ -428,15 +524,52 @@ const COMMANDS = {
     if (idx < 0) throw new Error('Only custom sensations can be deleted');
     this.custom.splice(idx, 1);
     for (const c of CHANNELS) {
-      if (this.ch[c].sensationId === id) {
-        this.ch[c].playing = false;
-        this.ch[c].out = 0;
-        this.ch[c].sensationId = PRESETS[0].id;
-      }
+      const ch = this.ch[c];
+      if (ch.sensationId !== id) continue;
+      if (ch.mode === 'sensation') { ch.playing = false; ch.out = 0; }
+      ch.sensationId = PRESETS[0].id;
     }
+    // Timelines lose the steps that used it; a timeline left with no steps goes too.
+    const emptied = [];
+    let touched = false;
+    for (const tl of this.timelines) {
+      const steps = tl.steps.filter((s) => s.sensationId !== id);
+      if (steps.length === tl.steps.length) continue;
+      touched = true;
+      tl.steps = steps;
+      this._resetPlayback((cur) => cur.tlId === tl.id);
+      if (!steps.length) emptied.push(tl.id);
+    }
+    for (const tlId of emptied) this._removeTimeline(tlId);
+    this._resetPlayback((cur) => cur.sid === id);
     this.store.save('sensations', this.custom);
+    if (touched) { this.store.save('timelines', this.timelines); this.emit('timelines'); }
     this._persist();
     this.emit('sensations');
+  },
+
+  saveTimeline({ timeline }) {
+    const clean = sanitizeTimeline(timeline, (id) => !!this._sensation(id));
+    const existing = this._timeline(timeline.id);
+    let saved;
+    if (existing) {
+      Object.assign(existing, clean);
+      saved = existing;
+      this._resetPlayback((cur) => cur.tlId === saved.id);
+    } else {
+      saved = { id: `t_${crypto.randomBytes(6).toString('hex')}`, ...clean };
+      this.timelines.push(saved);
+    }
+    this.store.save('timelines', this.timelines);
+    this.emit('timelines');
+    return { id: saved.id };
+  },
+  deleteTimeline({ id }) {
+    if (!this._timeline(id)) throw new Error('Unknown timeline');
+    this._removeTimeline(id);
+    this.store.save('timelines', this.timelines);
+    this._persist();
+    this.emit('timelines');
   },
 
   setSettings(args) {

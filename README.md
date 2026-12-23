@@ -16,8 +16,10 @@ npm start
 ## What it does
 
 - Pick the Coyote from a Bluetooth device list. No Windows pairing is needed.
-- Two independent channels (A and B), each with its own sensation, level and limit.
+- Two independent channels (A and B), each with its own level and limit, playing a sensation, a timeline or random.
 - 10 preset sensations, plus an editor for custom ones (from scratch or from a preset).
+- Timelines: string sensations together (presets and custom, the same one as often as you like), each for a set time. Timelines are saved and loop when they reach the end.
+- Random: a channel keeps picking sensations, timelines, or both. A picked sensation plays for a random time in a range you set; a picked timeline plays through once.
 - Session timer: hold the level, or auto-ramp by +N every X seconds up to each channel's limit.
 - `Esc` or **STOP ALL** zeroes both channels at once.
 
@@ -31,7 +33,7 @@ npm start
 ## Layout
 
 ```
-src/backend/    Engine, protocol, sensations, storage, local HTTP + WebSocket server. Plain Node, no Electron.
+src/backend/    Engine, protocol, sensations, timelines, storage, local HTTP + WebSocket server. Plain Node, no Electron.
 src/ui/         The interface. Static files served by the backend; talks to it over one WebSocket.
 src/electron/   Thin shell: main window, plus a hidden window that bridges Web Bluetooth to the backend.
 ```
@@ -40,6 +42,6 @@ The Electron window is only a browser pointed at `http://127.0.0.1:47121/`, so t
 served to other machines. Today the server listens on loopback only and rejects any request whose
 `Host`/`Origin` is not itself. LAN access will need authentication and TLS before the bind address is opened up.
 
-Settings and custom sensations are stored in `%APPDATA%\opendgle\data`.
+Settings, custom sensations and timelines are stored in `%APPDATA%\opendgle\data`.
 
 Protocol reference: [dungeonlab-open/dglab-bluetooth-protocol](https://github.com/dungeonlab-open/dglab-bluetooth-protocol) (`coyote/v3`).

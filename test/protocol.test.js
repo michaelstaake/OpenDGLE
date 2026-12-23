@@ -109,3 +109,71 @@ test('engine: losing the link stops playback', () => {
   transport.emit('status', { status: 'connected', name: 'sim', id: 'SIM' });
   assert.strictEqual(engine.ch.A.playing, false);
 });
+
+test('engine: a timeline plays its steps in order and loops', async () => {
+  const { engine } = rig();
+  const { id } = engine.command('saveTimeline', { timeline: { name: 'T', steps: [
+    { sensationId: 'p_tap', durationSec: 0.3 },
+    { sensationId: 'p_wave', durationSec: 0.2 },
+    { sensationId: 'p_tap', durationSec: 0.1 },
+  ] } });
+  engine.command('setSource', { channel: 'A', type: 'timeline', id });
+  engine.command('play', { channel: 'A' });
+  const seen = [];
+  for (let k = 0; k < 8; k++) { engine._tick(); seen.push(`${engine.state().channels.A.now.step}:${engine.state().channels.A.now.sensationId}`); }
+  assert.deepStrictEqual(seen, [
+    '0:p_tap', '0:p_tap', '0:p_tap', '1:p_wave', '1:p_wave', '2:p_tap', '0:p_tap', '0:p_tap',
+  ]);
+  assert.throws(() => engine.command('saveTimeline', { timeline: { name: 'X', steps: [{ sensationId: 'nope', durationSec: 1 }] } }));
+  engine.command('deleteTimeline', { id });
+  assert.strictEqual(engine.ch.A.playing, false);
+  assert.strictEqual(engine.ch.A.mode, 'sensation');
+});
+
+test('engine: deleting a sensation removes it from timelines', () => {
+  const { engine } = rig();
+  const custom = engine.command('saveSensation', { sensation: { name: 'Mine', points: [{ hz: 10, i: 50 }] } });
+  const both = engine.command('saveTimeline', { timeline: { name: 'Both', steps: [
+    { sensationId: custom.id, durationSec: 1 }, { sensationId: 'p_tap', durationSec: 1 }, { sensationId: custom.id, durationSec: 2 },
+  ] } });
+  const only = engine.command('saveTimeline', { timeline: { name: 'Only', steps: [{ sensationId: custom.id, durationSec: 1 }] } });
+  engine.command('deleteSensation', { id: custom.id });
+  assert.deepStrictEqual(engine._timeline(both.id).steps, [{ sensationId: 'p_tap', durationSec: 1 }]);
+  assert.strictEqual(engine._timeline(only.id), null);
+});
+
+test('engine: random picks sensations, timelines or both, without immediate repeats', () => {
+  const { engine } = rig();
+  const tl = engine.command('saveTimeline', { timeline: { name: 'T', steps: [
+    { sensationId: 'p_tap', durationSec: 0.2 }, { sensationId: 'p_wave', durationSec: 0.2 },
+  ] } });
+  engine.command('setSource', { channel: 'A', type: 'random' });
+  const collect = (pool, ticks) => {
+    engine.command('setRandom', { channel: 'A', pool, minSec: 1, maxSec: 2 });
+    engine.command('stop', { channel: 'A' });
+    engine.command('play', { channel: 'A' });
+    const segs = [];
+    for (let k = 0; k < ticks; k++) {
+      engine._tick();
+      const now = engine.state().channels.A.now;
+      if (now.elapsed === 1) segs.push(now);
+    }
+    return segs;
+  };
+  const sens = collect('sensations', 400);
+  assert.ok(sens.length >= 20 && sens.length <= 40, 'each pick lasts 1-2 s');
+  assert.ok(sens.every((s) => s.timelineId === null));
+  assert.ok(sens.every((s, k) => k === 0 || s.sensationId !== sens[k - 1].sensationId), 'no immediate repeats');
+  assert.ok(new Set(sens.map((s) => s.sensationId)).size > 3);
+
+  const tls = collect('timelines', 40);
+  assert.ok(tls.every((s) => s.timelineId === tl.id));
+  assert.deepStrictEqual(tls.slice(0, 4).map((s) => s.step), [0, 1, 0, 1]);
+
+  const both = collect('both', 600);
+  assert.ok(both.some((s) => s.timelineId === tl.id) && both.some((s) => s.timelineId === null));
+
+  engine.command('deleteTimeline', { id: tl.id });
+  assert.ok(collect('timelines', 30).every((s) => s.timelineId === null), 'falls back to sensations');
+  assert.deepStrictEqual(engine.ch.A.random, { pool: 'timelines', minSec: 1, maxSec: 2 });
+});

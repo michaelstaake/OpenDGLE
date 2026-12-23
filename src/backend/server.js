@@ -81,12 +81,16 @@ function createServer({ engine, uiDir, host = '127.0.0.1', port = 47121 }) {
   };
   const sensationsMsg = () => JSON.stringify({ type: 'sensations', sensations: engine.sensations() });
 
+  const timelinesMsg = () => JSON.stringify({ type: 'timelines', timelines: engine.timelines });
+
   engine.on('state', (json) => broadcast(`{"type":"state","state":${json}}`));
   engine.on('sensations', () => broadcast(sensationsMsg()));
+  engine.on('timelines', () => broadcast(timelinesMsg()));
   engine.on('notice', (message) => broadcast(JSON.stringify({ type: 'notice', message })));
 
   wss.on('connection', (ws) => {
     ws.send(sensationsMsg());
+    ws.send(timelinesMsg());
     ws.send(JSON.stringify({ type: 'state', state: engine.state() }));
     ws.on('message', (raw) => {
       let msg;
