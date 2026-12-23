@@ -25,7 +25,7 @@ npm start
 
 ## Safety behaviour
 
-- A channel's level can never exceed its limit; the limit is also written to the device as its soft limit.
+- A channel's level can never exceed its limit (set per channel in Settings); the limit is also written to the device as its soft limit.
 - Starting a channel eases up to the level (soft start, can be turned off). Going down is immediate.
 - If the Bluetooth link drops, playback is stopped and is never resumed automatically.
 - Closing the app sets both channels to zero before disconnecting.

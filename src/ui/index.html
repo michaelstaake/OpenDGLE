@@ -97,6 +97,8 @@
   <div id="modalSettings" class="modal hidden">
     <div class="dialog">
       <div class="panel-head"><h2>Settings</h2></div>
+      <label class="field"><span>Channel A limit</span><span class="inline"><input id="sLimitA" type="number" min="0" step="1"> <span class="dim small">0–200, the level can never go above this</span></span></label>
+      <label class="field"><span>Channel B limit</span><span class="inline"><input id="sLimitB" type="number" min="0" step="1"> <span class="dim small">0–200, the level can never go above this</span></span></label>
       <label class="check row"><input id="sSoft" type="checkbox"><span>Soft start <span class="dim small">ease up to the level instead of jumping</span></span></label>
       <label class="check row"><input id="sAuto" type="checkbox"><span>Reconnect to the last device on launch</span></label>
       <label class="field"><span>Frequency balance</span><span class="inline"><input id="sFreqBal" type="number" min="0" max="255"> <span class="dim small">0–255, higher = stronger low-frequency throb</span></span></label>

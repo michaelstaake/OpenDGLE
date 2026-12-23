@@ -155,14 +155,13 @@ function buildChannels() {
       <div class="panel-head"><h2>Channel ${c}</h2><span class="tag" data-r="status">IDLE</span></div>
       <div class="level-row">
         <div class="level-num" data-r="level">0</div>
-        <div class="level-meta">LEVEL / ${MAX_STRENGTH}<br>OUTPUT <b data-r="actual">–</b></div>
+        <div class="level-meta">LEVEL / <span data-r="limitText" title="This channel's limit. Change it in Settings.">${MAX_STRENGTH}</span><br>OUTPUT <b data-r="actual">–</b></div>
         <div class="nudge">
           <button data-nudge="-5">−5</button><button data-nudge="-1">−1</button><button data-nudge="1">+1</button><button data-nudge="5">+5</button>
         </div>
       </div>
       <div class="meter"><div class="fill" data-r="fill"></div><div class="limit" data-r="limitMark"></div></div>
       <input type="range" min="0" max="${MAX_STRENGTH}" step="1" data-r="slider" aria-label="Channel ${c} level">
-      <div class="ch-row"><span class="lbl">Limit</span><input type="number" min="0" max="${MAX_STRENGTH}" step="1" data-r="limit" aria-label="Channel ${c} limit"><span class="dim small">the level can never go above this</span></div>
       <div class="ch-row"><span class="lbl">Play</span><select data-r="source" aria-label="Channel ${c}: what to play"></select></div>
       <div class="ch-row" data-r="randomRow">
         <span class="lbl">Pick from</span>
@@ -182,7 +181,6 @@ function buildChannels() {
       b.onclick = () => send('nudge', { channel: c, delta: Number(b.dataset.nudge) });
     });
     r('slider').oninput = (e) => send('setLevel', { channel: c, value: Number(e.target.value) });
-    r('limit').onchange = (e) => send('setLimit', { channel: c, value: Number(e.target.value) });
     r('source').onchange = (e) => {
       const v = e.target.value, cut = v.indexOf(':');
       send('setSource', cut < 0 ? { channel: c, type: v } : { channel: c, type: v.slice(0, cut), id: v.slice(cut + 1) });
@@ -266,7 +264,8 @@ function renderChannel(c) {
   r('limitMark').style.left = `${(ch.limit / MAX_STRENGTH) * 100}%`;
   const slider = r('slider');
   if (document.activeElement !== slider || Number(slider.value) > ch.limit) slider.value = ch.level;
-  setIfIdle(r('limit'), ch.limit);
+  r('limitText').textContent = ch.limit;
+  setIfIdle($(`#sLimit${c}`), ch.limit);
   if (document.activeElement !== r('source')) r('source').value = sourceValue(ch);
   r('randomRow').classList.toggle('hidden', ch.mode !== 'random');
   r('pool').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.pool === ch.random.pool));
@@ -749,6 +748,10 @@ $('#sSoft').onchange = (e) => send('setSettings', { softStart: e.target.checked 
 $('#sAuto').onchange = (e) => send('setSettings', { autoConnect: e.target.checked });
 $('#sFreqBal').onchange = (e) => send('setSettings', { freqBalance: Number(e.target.value) });
 $('#sIntBal').onchange = (e) => send('setSettings', { intBalance: Number(e.target.value) });
+for (const c of CHANNELS) {
+  $(`#sLimit${c}`).max = MAX_STRENGTH;
+  $(`#sLimit${c}`).onchange = (e) => send('setLimit', { channel: c, value: Number(e.target.value) });
+}
 
 // ------------------------------------------------------------ main
 
