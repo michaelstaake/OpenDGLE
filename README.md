@@ -3,6 +3,12 @@
 An open desktop controller for the DG-LAB Coyote 3.0 (Bluetooth name `47L121000`).
 Windows is the supported platform for now.
 
+The name stands for **Open** source, **DG**-**L**AB, **E**stim.
+
+> **Use at your own risk.** Using this application may involve risk. It comes with no warranty, and no safety is expected or implied.
+
+There are no published releases at this time. OpenDGLE is a rolling release: the latest version is whatever is in the main branch of this Git repository.
+
 ## What it's built with
 
 OpenDGLE is a desktop app written in plain JavaScript, HTML and CSS. There is no build step: the code you download is the code that runs.
