@@ -6,8 +6,10 @@ let me = null; // { username, admin, local }
 
 function onAccess(msg) {
   me = msg.me;
+  $('#version').textContent = `v${msg.version}`;
   $('#who').textContent = me.username;
-  $('#who').title = me.local ? 'You are at the computer running OpenDGLE' : me.admin ? 'Logged in as an admin' : 'Logged in';
+  $('#who').classList.toggle('hidden', me.local); // at this computer there is no login to show
+  $('#who').title = me.admin ? 'Logged in as an admin' : 'Logged in';
   $('#btnLogout').classList.toggle('hidden', me.local);
   for (const c of CHANNELS) {
     $(`#sLimit${c}Note`).textContent = me.admin ? '0–200, the level can never go above this' : 'You can lower this, but only an admin can raise it';

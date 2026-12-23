@@ -165,7 +165,7 @@ test('login: wrong details, other sites and too many attempts are refused', asyn
 test('a user who is not an admin can lower a limit but not raise it or manage users', async (t) => {
   const { remote, engine, id } = await withUsers(t);
   const guest = await remote('guest');
-  assert.deepStrictEqual(guest.access, { type: 'access', me: { username: 'guest', admin: false, local: false }, network: null });
+  assert.deepStrictEqual(guest.access, { type: 'access', version: require('../package.json').version, me: { username: 'guest', admin: false, local: false }, network: null });
   await guest.send('setLimit', { channel: 'A', value: 30 });
   await assert.rejects(guest.send('setLimit', { channel: 'A', value: 31 }), /Only an admin/);
   await assert.rejects(guest.send('setLimit', { channel: 'A', value: '200' }), /Only an admin/);

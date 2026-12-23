@@ -9,17 +9,18 @@
 <body>
   <header id="top">
     <div class="brand">OPEN<b>DGLE</b></div>
+    <span id="version" class="dim small"></span>
     <div id="conn">
       <span id="led" class="led"></span>
       <span id="connText">Starting…</span>
-      <span id="battery" class="dim"></span>
+      <span id="battery" class="battery hidden" role="img"><i></i><i></i><i></i><i></i></span>
     </div>
     <div class="spacer"></div>
     <span id="who" class="dim"></span>
     <button id="btnLogout" class="ghost hidden">Log out</button>
     <button id="btnSettings">Settings</button>
     <button id="btnConnect">Connect</button>
-    <button id="btnStopAll" class="danger">STOP ALL <kbd>Esc</kbd></button>
+    <button id="btnStopAll" class="danger" disabled>STOP ALL <kbd>Esc</kbd></button>
   </header>
 
   <main>

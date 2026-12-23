@@ -56,6 +56,8 @@ button.primary:hover { background: #fff; }
 button.primary:disabled { background: var(--panel); color: #55555c; border-color: var(--line); }
 button.danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 700; letter-spacing: 0.05em; }
 button.danger:hover { background: #f05a5f; border-color: #f05a5f; }
+button.danger:disabled { background: var(--panel); color: #55555c; border-color: var(--line); }
+button.danger:disabled kbd { border-color: var(--line-strong); }
 button.stop { background: transparent; border-color: var(--danger); color: var(--danger); font-weight: 600; }
 button.stop:hover { background: var(--danger); color: #fff; }
 button.big { padding: 10px 18px; font-size: 16px; }
@@ -116,7 +118,13 @@ input[type="range"]:disabled::-webkit-slider-thumb { background: #55555c; }
 .brand { font-size: 16px; letter-spacing: 0.2em; font-weight: 300; }
 .brand b { font-weight: 700; }
 #conn { display: flex; align-items: center; gap: 8px; margin-left: 16px; }
-.led { width: 10px; height: 10px; background: #55555c; }
+.battery { --bar: var(--ok); position: relative; display: inline-flex; gap: 2px; padding: 2px; margin: 0 3px 0 4px; border: 1px solid var(--dim); }
+.battery::after { content: ""; position: absolute; left: 100%; top: 3px; bottom: 3px; width: 3px; background: var(--dim); }
+.battery i { width: 4px; height: 9px; background: var(--bar); }
+.battery[data-bars="2"] { --bar: #f5d90a; }
+.battery[data-bars="1"] { --bar: var(--danger); }
+.battery[data-bars="1"] i:nth-child(n+2), .battery[data-bars="2"] i:nth-child(n+3), .battery[data-bars="3"] i:nth-child(n+4) { background: transparent; }
+.led { flex: none; width: 10px; height: 10px; background: #55555c; }
 .led.connected { background: var(--ok); }
 .led.busy { background: var(--warn); animation: blink 1s steps(2) infinite; }
 .led.error { background: var(--danger); }

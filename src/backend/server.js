@@ -17,6 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { WebSocketServer } = require('ws');
 const { LOCAL } = require('./access');
+const { version } = require('../../package.json');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -282,10 +283,10 @@ function createServer({
 
   const pawprintsMsg = () => JSON.stringify({ type: 'pawprints', pawprints: engine.paw.items });
 
-  /** Tell a client who it is and, if that is an admin, the Network settings. */
+  /** Tell a client the app version, who it is and, if that is an admin, the Network settings. */
   const sendAccess = (ws, actor) => {
     const { username, admin, local: isLocal } = actor;
-    ws.send(JSON.stringify({ type: 'access', me: { username, admin, local: isLocal }, network: admin ? access.view() : null }));
+    ws.send(JSON.stringify({ type: 'access', version, me: { username, admin, local: isLocal }, network: admin ? access.view() : null }));
   };
 
   engine.on('state', (json) => broadcast(`{"type":"state","state":${json}}`));
