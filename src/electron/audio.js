@@ -38,7 +38,8 @@ window.capture = async () => {
     setInterval(() => {
       analyser.getFloatFrequencyData(bins);
       // A stalled stream keeps returning the same data. Report silence, not a held sound.
-      const sum = bins.reduce((t, v) => t + v, 0);
+      // Empty bins are -Infinity even in normal sound, so leave them out of the comparison.
+      const sum = bins.reduce((t, v) => (Number.isFinite(v) ? t + v : t), 0);
       stalled = sum === lastSum ? stalled + 1 : 0;
       lastSum = sum;
       if (stalled >= STALLED_SLICES) bins.fill(-Infinity);

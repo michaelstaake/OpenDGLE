@@ -217,8 +217,8 @@ function tone(hz, db) {
 
 test('audio: loudness and pitch land in the right band', () => {
   const low = analyze(tone(100, -20), 48000), high = analyze(tone(5000, -20), 48000);
-  assert.ok(low.bands.bass.db > -20 && low.bands.treble.db === -120);
-  assert.ok(high.bands.treble.db > -20 && high.bands.bass.db === -120);
+  assert.ok(low.bands.lows.db > -20 && low.bands.highs.db === -120);
+  assert.ok(high.bands.highs.db > -20 && high.bands.lows.db === -120);
   assert.ok(high.bands.all.pitch > low.bands.all.pitch);
   assert.ok(low.spectrum.indexOf(Math.max(...low.spectrum)) < high.spectrum.indexOf(Math.max(...high.spectrum)));
   assert.strictEqual(toPoint({ db: -120, pitch: 0 }, 'all', 24).i, 0, 'silence is silent at any sensitivity');
@@ -237,7 +237,7 @@ test('engine: live audio drives the waveform, goes quiet when it stops, and is o
   const { engine, transport } = rig(source);
   engine.command('setLevel', { channel: 'A', value: 10 });
   engine.command('setSource', { channel: 'A', type: 'audio' });
-  engine.command('setAudio', { channel: 'A', band: 'bass' });
+  engine.command('setAudio', { channel: 'A', band: 'lows' });
   engine.command('play', { channel: 'A' });
   assert.deepStrictEqual(calls, ['start']);
 
@@ -247,7 +247,7 @@ test('engine: live audio drives the waveform, goes quiet when it stops, and is o
     return [...transport.packets.at(-1).subarray(8, 12)];
   };
   assert.deepStrictEqual(sent(100, -10), [100, 100, 100, 100]);
-  assert.deepStrictEqual(sent(5000, -10), [0, 0, 0, 0], 'treble is ignored on bass');
+  assert.deepStrictEqual(sent(5000, -10), [0, 0, 0, 0], 'highs are ignored on lows');
   sent(100, -10);
   for (let k = 0; k < 3; k++) engine._tick();
   assert.strictEqual(transport.packets.at(-1)[11], 101, 'no output once the audio stops arriving');

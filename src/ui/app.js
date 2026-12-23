@@ -144,7 +144,7 @@ function drawTimeline(canvas, tl, { color = '#e8e8ea', playheadSec = -1, dimmed 
 // ------------------------------------------------------------ channels
 
 const POOL_LABEL = { sensations: 'Sensations', timelines: 'Timelines', both: 'Both' };
-const BAND_LABEL = { all: 'Everything', bass: 'Bass', mids: 'Mids', treble: 'Treble' };
+const BAND_LABEL = { all: 'Everything', lows: 'Lows', highs: 'Highs' };
 const sourceValue = (ch) => (ch.mode === 'random' || ch.mode === 'audio' ? ch.mode : ch.mode === 'timeline' ? `timeline:${ch.timelineId}` : `sensation:${ch.sensationId}`);
 
 function buildChannels() {
@@ -305,9 +305,9 @@ function drawSpectrum() {
     const bh = (v / 100) * h;
     ctx.fillRect(x0, h - bh, Math.max(1, x1 - x0 - 1), bh);
   });
-  // Band edges, on the same log scale as the bars (20 Hz to 16 kHz).
+  // Where lows end and highs begin (500 Hz), on the same log scale as the bars (20 Hz to 16 kHz).
   ctx.fillStyle = '#5a5a62';
-  for (const hz of [250, 2000]) ctx.fillRect(Math.round((Math.log(hz / 20) / Math.log(800)) * w), 0, 1, h);
+  ctx.fillRect(Math.round((Math.log(500 / 20) / Math.log(16000 / 20)) * w), 0, 1, h);
 }
 
 function renderAudio() {

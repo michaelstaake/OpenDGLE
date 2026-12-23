@@ -7,12 +7,11 @@
 const { clamp, encodeHz, SUBFRAMES } = require('./protocol');
 
 // What a channel can listen to. Music carries less energy the higher you go,
-// so the upper bands get a fixed boost (trim, dB) to land in the same range.
+// so the bands get a fixed boost (trim, dB) to land in the same range.
 const BANDS = {
   all: { lo: 20, hi: 16000, trim: 0 },
-  bass: { lo: 20, hi: 250, trim: 3 },
-  mids: { lo: 250, hi: 2000, trim: 6 },
-  treble: { lo: 2000, hi: 16000, trim: 9 },
+  lows: { lo: 20, hi: 500, trim: 0 },
+  highs: { lo: 500, hi: 16000, trim: 6 },
 };
 const BARS = 48; // spectrum bars shown in the UI
 const MAX_BOOST = 24; // sensitivity range, +/- dB
