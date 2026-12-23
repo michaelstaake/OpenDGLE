@@ -14,7 +14,7 @@ const { BANDS, MAX_BOOST, analyze, toPoint, packPoints } = require('./audio');
 const CHANNELS = ['A', 'B'];
 const MODES = ['sensation', 'timeline', 'random', 'audio']; // what a channel plays
 const RAMP_BY = ['time', 'section']; // auto-ramp every rampEverySec, or each time the channel's section starts over
-const SECTIONS = ['timer', 'audio', 'pawprints', 'timelines', 'customSensations', 'presetSensations'];
+const SECTIONS = ['timer', 'audio', 'pawprints', 'rules', 'timelines', 'customSensations', 'presetSensations'];
 const SOFT_START_STEP = 3; // strength levels per 100 ms while ramping up to the target
 const ACK_TIMEOUT_TICKS = 6;
 const AUTO_CONNECT_TIMEOUT_MS = 15000;
@@ -48,6 +48,7 @@ class Engine extends EventEmitter {
     this.settings = {
       softStart: saved.settings?.softStart ?? true,
       autoConnect: saved.settings?.autoConnect ?? true,
+      pawprintsDisabled: saved.settings?.pawprintsDisabled ?? false,
       freqBalance: saved.settings?.freqBalance ?? 160,
       intBalance: saved.settings?.intBalance ?? 0,
     };
@@ -749,6 +750,8 @@ const COMMANDS = {
   pawArm(args) { this.paw.arm(args); },
   pawConnect(args) { this.paw.connect(args); },
   pawSave(args) { this.paw.save(args); },
+  pawSaveRule(args) { return this.paw.saveRule(args); },
+  pawDeleteRule(args) { this.paw.deleteRule(args); },
   pawForget(args) { this.paw.forget(args); },
   pawFlash(args) { this.paw.flash(args); },
   pawCalibrate(args) { this.paw.calibrate(args); },
@@ -765,6 +768,11 @@ const COMMANDS = {
     const s = this.settings;
     if (args.softStart !== undefined) s.softStart = !!args.softStart;
     if (args.autoConnect !== undefined) s.autoConnect = !!args.autoConnect;
+    if (args.pawprintsDisabled !== undefined && !!args.pawprintsDisabled !== s.pawprintsDisabled) {
+      s.pawprintsDisabled = !!args.pawprintsDisabled;
+      if (s.pawprintsDisabled) this.paw.shutOff();
+      else this.paw.start(s.autoConnect);
+    }
     if (args.freqBalance !== undefined) s.freqBalance = int(args.freqBalance, 0, 255, 'frequency balance');
     if (args.intBalance !== undefined) s.intBalance = int(args.intBalance, 0, 255, 'intensity balance');
     this._sendLimits();

@@ -238,25 +238,25 @@ main { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: co
 .panel.folded > .panel-body { display: none; }
 
 /* ------------------------------------------------------------ pawprints */
-#pawHint { margin-bottom: 10px; }
+#pawHint, #ruleHint { margin-bottom: 10px; }
 .paw { display: grid; grid-template-columns: 260px 1fr auto; align-items: start; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
 .paw .name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .paw .name span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .paw .acts { display: flex; gap: 6px; }
 .paw .acts button { padding: 4px 9px; font-size: 12px; }
 .paw .acts button.icon { display: inline-flex; align-items: center; padding: 4px 7px; }
-.paw .sense { display: flex; gap: 6px; margin-top: 6px; min-height: 21px; }
+.paw .sense { display: flex; gap: 6px; min-height: 21px; }
 .swatch { width: 10px; height: 10px; flex: none; background: var(--sw); }
 .paw-rule { padding: 1px 6px; border-left: 2px solid transparent; }
 .paw-rule.fired { animation: fired 0.9s ease-out; }
 @keyframes fired { from { border-color: var(--ok); background: #1d3326; } to { border-color: transparent; background: transparent; } }
 .seg button .swatch { display: inline-block; margin-right: 7px; }
-#pwRules { max-height: 40vh; overflow: auto; }
-.pw-rule { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
-.pw-rule select { width: auto; max-width: 240px; }
-.pw-rule input[type="number"] { width: 64px; }
-.pw-rule button { padding: 4px 9px; font-size: 12px; }
-.pw-rule .dim { flex-basis: 100%; }
+.rule-dialog { width: 640px; }
+.rule-dialog .field { align-items: flex-start; }
+.rule-dialog .field > span:first-child { padding-top: 7px; }
+.rule-dialog .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rule-dialog select { width: auto; max-width: 240px; }
+.rule-dialog input[type="number"] { width: 64px; }
 @media (max-width: 1000px) { .paw { grid-template-columns: 200px 1fr auto; } }
 
 /* ------------------------------------------------------------ network and login */

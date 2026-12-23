@@ -855,6 +855,7 @@ $('#btnSettings').onclick = () => {
   const s = state.settings;
   $('#sSoft').checked = s.softStart;
   $('#sAuto').checked = s.autoConnect;
+  $('#sPawOff').checked = s.pawprintsDisabled;
   $('#sFreqBal').value = s.freqBalance;
   $('#sIntBal').value = s.intBalance;
   if (me?.admin) send('getNetwork').then(renderNetwork); // the addresses may have changed
@@ -863,6 +864,7 @@ $('#btnSettings').onclick = () => {
 $('#sClose').onclick = () => $('#modalSettings').classList.add('hidden');
 $('#sSoft').onchange = (e) => send('setSettings', { softStart: e.target.checked });
 $('#sAuto').onchange = (e) => send('setSettings', { autoConnect: e.target.checked });
+$('#sPawOff').onchange = (e) => send('setSettings', { pawprintsDisabled: e.target.checked });
 $('#sFreqBal').onchange = (e) => send('setSettings', { freqBalance: Number(e.target.value) });
 $('#sIntBal').onchange = (e) => send('setSettings', { intBalance: Number(e.target.value) });
 for (const c of CHANNELS) {

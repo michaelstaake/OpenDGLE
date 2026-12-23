@@ -83,7 +83,7 @@ The browser warns about the certificate the first time, because OpenDGLE makes i
 | --- | --- |
 | **Admin** (the app on this computer) | Everything. It has no password, can't be logged in to from another device, and nobody can change or remove it. |
 | Users with **Admin** ticked | Everything except changing the Admin account and switching remote access on or off. |
-| Other users | Control the device and edit sensations, timelines and Pawprints. They can lower a channel's limit but not raise it, and can't manage users. |
+| Other users | Control the device and edit sensations, timelines, Pawprints and rules. They can lower a channel's limit but not raise it, and can't manage users. |
 
 Anyone you give a login can control the device, so only add people you trust. Playback does not stop when a remote browser closes or loses its connection.
 
@@ -116,7 +116,8 @@ If you used the ZIP, download and extract a new one, then run `npm install` in i
 - Random: a channel keeps picking sensations, timelines, or both. A picked sensation plays for a random time in a range you set; a picked timeline plays through once.
 - Live audio: whatever the computer is playing becomes the sensation. Loudness sets the pulse intensity and pitch sets the pulse rate, shown live as a spectrum and per channel. Each channel can follow everything or only the lows or the highs (split at 500 Hz). The sound is analysed as it plays and never recorded or stored; capture runs only while a channel is set to live audio.
 - Session timer: hold the level, or auto-ramp by +N up to each channel's limit, either every X seconds or each time the channel's section starts over (the sensation loops, the timeline repeats, or random makes its next pick).
-- Pawprints: pair one or more DG-LAB Pawprint buttons (1.1 or 2.0) and choose what each does when it is pressed, pressed twice, held, let go, moved, or tilted out of a position you set. Actions can play or stop a channel, change or temporarily boost its level, switch what it plays, skip ahead, start or stop the session, or stop everything, each with an optional chance.
+- Pawprints: pair one or more DG-LAB Pawprint buttons (1.1 or 2.0) and connect, name and set them up in the Pawprints section. If you have none, **Disable Pawprints features** in Settings hides the Pawprints and Rules sections.
+- Rules: choose what happens when a Pawprint is pressed, pressed twice, held, let go, moved, or tilted out of a position you set. A rule can play or stop a channel, change or temporarily boost its level, switch what it plays, skip ahead, start or stop the session, or stop everything, each with an optional chance.
 - Sections of the main page fold away when you click their title, and stay that way next time.
 - Remote access: use it from browsers on other devices in your network, with a username and password for each person.
 - `Esc` or **STOP ALL** zeroes both channels at once.
@@ -148,7 +149,7 @@ devices. There are two listeners:
   certificate, for private network addresses only, and a login for everything. Rights are checked in the backend
   for every command. Logins last until the app closes, or 7 days.
 
-Settings, users (passwords as salted scrypt hashes), the certificate, custom sensations, timelines and paired Pawprints are stored in `%APPDATA%\opendgle\data`.
+Settings, users (passwords as salted scrypt hashes), the certificate, custom sensations, timelines, paired Pawprints and their rules are stored in `%APPDATA%\opendgle\data`.
 
 Protocol reference: [dungeonlab-open/dglab-bluetooth-protocol](https://github.com/dungeonlab-open/dglab-bluetooth-protocol) (`coyote/v3`, `paw-prints/v1.1`, `paw-prints/v2`).
 

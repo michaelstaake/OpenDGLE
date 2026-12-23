@@ -98,6 +98,17 @@
       </div>
     </section>
 
+    <section class="panel" id="rules">
+      <div class="panel-head">
+        <h2><button class="fold" aria-expanded="true">Rules</button></h2>
+        <button id="btnNewRule">New rule</button>
+      </div>
+      <div class="panel-body">
+        <div id="ruleHint" class="dim small">Rules run while Pawprints are switched on, except stopping, which always works. Nothing goes above a channel's limit.</div>
+        <div id="ruleList"></div>
+      </div>
+    </section>
+
     <section class="panel" id="timelines">
       <div class="panel-head">
         <h2><button class="fold" aria-expanded="true">Timelines</button></h2>
@@ -148,6 +159,7 @@
       <label class="field"><span>Channel B limit</span><span class="inline"><input id="sLimitB" type="number" min="0" step="1"> <span id="sLimitBNote" class="dim small"></span></span></label>
       <label class="check row"><input id="sSoft" type="checkbox"><span>Soft start <span class="dim small">ease up to the level instead of jumping</span></span></label>
       <label class="check row"><input id="sAuto" type="checkbox"><span>Reconnect to the last Coyote and to Pawprints on launch</span></label>
+      <label class="check row"><input id="sPawOff" type="checkbox"><span>Disable Pawprints features <span class="dim small">hide Pawprints and Rules, and disconnect them</span></span></label>
       <label class="field"><span>Frequency balance</span><span class="inline"><input id="sFreqBal" type="number" min="0" max="255"> <span class="dim small">0–255, higher = stronger low-frequency throb</span></span></label>
       <label class="field"><span>Intensity balance</span><span class="inline"><input id="sIntBal" type="number" min="0" max="255"> <span class="dim small">0–255, higher = stronger low-frequency pulses</span></span></label>
       <div id="network" class="hidden">
@@ -248,13 +260,15 @@
       <div class="field" id="pwTiltRow"><span>Position</span><span class="inline">
         <button id="pwCalibrate">Set position</button> allow <input id="pwTolerance" type="number" min="2" max="90" step="1" aria-label="Allowed tilt in degrees">° either way
         <span id="pwCalText" class="dim small"></span></span></div>
-      <div class="lane-head"><span>Actions</span></div>
-      <div id="pwRules"></div>
-      <div class="tl-add">
-        <button id="pwAdd">Add action</button>
-        <span class="dim small">Actions only run while Pawprints are switched on, except stopping, which always works. Nothing goes above a channel's limit.</span>
-      </div>
       <div class="dialog-foot"><div class="spacer"></div><button id="pwCancel">Cancel</button><button id="pwSave" class="primary">Save</button></div>
+    </div>
+  </div>
+
+  <div id="modalRule" class="modal hidden">
+    <div class="dialog rule-dialog">
+      <div class="panel-head"><h2 id="ruTitle">New rule</h2></div>
+      <div id="ruBody"></div>
+      <div class="dialog-foot"><div class="spacer"></div><button id="ruCancel">Cancel</button><button id="ruSave" class="primary">Save</button></div>
     </div>
   </div>
 

@@ -7,6 +7,8 @@
 // Rules that can start or raise output only run while Pawprints are switched on.
 // That always starts off, and STOP ALL or losing the Coyote switches it off again,
 // so a sensor being bumped can never restart what was just stopped.
+//
+// With the pawprintsDisabled setting on, none of them is connected and no rule runs.
 
 const crypto = require('node:crypto');
 const { clamp } = require('./protocol');
@@ -61,7 +63,7 @@ function sanitizeRule(input, hasSource) {
   }
   if (action === 'source') {
     const { type, id } = input.source ?? {};
-    if (!hasSource(type, id)) throw new Error('A Pawprint action uses something that no longer exists');
+    if (!hasSource(type, id)) throw new Error('A rule uses something that no longer exists');
     rule.source = type === 'sensation' || type === 'timeline' ? { type, id } : { type };
   }
   return rule;
@@ -89,9 +91,23 @@ class Pawprints {
     transport.on('notify', (id, data) => this._onNotify(id, data));
   }
 
+  get disabled() {
+    return this.engine.settings.pawprintsDisabled;
+  }
+
   start(autoConnect) {
-    for (const l of this.live.values()) l.wanted = autoConnect;
+    for (const l of this.live.values()) l.wanted = autoConnect && !this.disabled;
     this._syncWanted();
+  }
+
+  /** The features were disabled: let go of everything and drop every link. */
+  shutOff() {
+    this.disarm();
+    this.pairing = null;
+    if (this.scan.active) this.transport.cancelScan();
+    for (const l of this.live.values()) l.wanted = false;
+    this._syncWanted();
+    for (const id of this.live.keys()) this.transport?.disconnect(id);
   }
 
   _fresh() {
@@ -110,6 +126,7 @@ class Pawprints {
 
   _need() {
     if (!this.transport) throw new Error('Pawprints are not available here');
+    if (this.disabled) throw new Error('Pawprints features are disabled in Settings');
   }
 
   state() {
@@ -189,24 +206,54 @@ class Pawprints {
     const name = String(pawprint.name ?? '').trim().slice(0, 40);
     if (!name) throw new Error('A Pawprint needs a name');
     if (!PP.MOTIONS.includes(pawprint.motion)) throw new Error('Unknown motion mode');
-    if (!Array.isArray(pawprint.rules)) throw new Error('Invalid Pawprint actions');
-    if (pawprint.rules.length > MAX_RULES) throw new Error(`A Pawprint can have at most ${MAX_RULES} actions`);
     const next = {
       name,
       color: whole(pawprint.color, 1, PP.COLORS.length, 'colour'),
       motion: pawprint.motion,
       threshold: whole(pawprint.threshold, 1, PP.MAX_THRESHOLD, 'motion threshold'),
       tolerance: whole(pawprint.tolerance, 2, 90, 'tilt tolerance'),
-      rules: pawprint.rules.map((r) => sanitizeRule(r, (type, sid) => this._hasSource(type, sid))),
     };
     const l = this.live.get(p.id);
     const reconfigure = l.calibrating > 0 || ['color', 'motion', 'threshold', 'tolerance'].some((k) => p[k] !== next[k]);
     Object.assign(p, next);
-    // Anything an old rule is still holding on would never be let go of otherwise.
-    l.waiting = false;
-    this.engine._endHolds((key) => key.startsWith(`${p.id}|`));
-    if (reconfigure) { l.calibrating = 0; this._configure(p); }
+    if (reconfigure) { l.waiting = false; l.calibrating = 0; this._configure(p); }
     this._saved();
+  }
+
+  /** Add a rule to a Pawprint, or change the one with the same id, wherever it is now. */
+  saveRule({ pawprint, rule }) {
+    const p = this._get(pawprint);
+    const clean = sanitizeRule(rule, (type, id) => this._hasSource(type, id));
+    const k = p.rules.findIndex((r) => r.id === clean.id);
+    if (k < 0 && p.rules.length >= MAX_RULES) throw new Error(`A Pawprint can have at most ${MAX_RULES} rules`);
+    if (k < 0) {
+      this._dropRule(clean.id);
+      p.rules.push(clean);
+    } else {
+      this._letGo(p, clean.id);
+      p.rules[k] = clean;
+    }
+    this._saved();
+    return { id: clean.id };
+  }
+
+  deleteRule({ id }) {
+    if (!this._dropRule(id)) throw new Error('Unknown rule');
+    this._saved();
+  }
+
+  _dropRule(id) {
+    const p = this.items.find((x) => x.rules.some((r) => r.id === id));
+    if (!p) return false;
+    this._letGo(p, id);
+    p.rules = p.rules.filter((r) => r.id !== id);
+    return true;
+  }
+
+  /** Anything a rule is still holding on would never be let go of once it has changed. */
+  _letGo(p, ruleId) {
+    this.live.get(p.id).waiting = false;
+    this.engine._endHolds((key) => key.startsWith(`${p.id}|`) && key.endsWith(`|${ruleId}`));
   }
 
   forget({ id }) {
@@ -265,6 +312,10 @@ class Pawprints {
   // ------------------------------------------------------------ transport
 
   _onStatus({ id, name = null, status, error = null }) {
+    if (this.disabled && status === 'connected') { // disabled while it was connecting
+      this.transport.disconnect(id);
+      return;
+    }
     let p = this.items.find((x) => x.id === id);
     if (!p && status === 'connected' && this.pairing?.id === id) {
       const taken = new Set(this.items.map((x) => x.color));
