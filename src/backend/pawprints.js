@@ -5,8 +5,8 @@
 //   { id, pawprints: [id, ...], trigger, chance, actions: [...] }
 // where an action is { action, channel?, until?, seconds?, amount?, source? }.
 //
-// Actions that can start or raise output only run while Pawprints are switched on.
-// That always starts off, and STOP ALL or losing the Coyote switches it off again,
+// Actions that can start or raise output only run while Pawprints are enabled.
+// They always start disabled, and STOP ALL or losing the Coyote disables them again,
 // so a sensor being bumped can never restart what was just stopped.
 //
 // With the pawprintsDisabled setting on, none of them is connected and no rule runs.
@@ -509,7 +509,7 @@ class Pawprints {
       l.fired = r.id;
       l.firedCount++;
       r.actions.forEach((a, k) => {
-        if (!this._allowed(a)) return; // checked for each one: stopAll switches Pawprints off
+        if (!this._allowed(a)) return; // checked for each one: stopAll disables Pawprints
         try {
           this._run(a, `${p.id}|${kind}|${r.id}|${k}`);
         } catch (err) {

@@ -160,16 +160,16 @@ function renderPawLive() {
   $('#rules').classList.toggle('hidden', off);
   if (off) { closePaw(); closeRule(); }
   const tag = $('#pawStatus');
-  tag.textContent = armed ? 'ON' : 'OFF';
+  tag.textContent = armed ? 'ENABLED' : 'DISABLED';
   tag.classList.toggle('live', armed);
   const arm = $('#btnPawArm');
-  arm.textContent = armed ? 'Switch off' : 'Switch on';
+  arm.textContent = armed ? 'Disable' : 'Enable';
   arm.className = armed ? 'stop' : '';
   arm.disabled = !armed && (!connected || !pawprints.length);
   $('#btnPawPair').disabled = !available;
-  $('#pawHint').textContent = armed ? 'Pawprints are controlling the channels. STOP ALL switches them off.'
-    : connected || !pawprints.length ? 'While off, Pawprints can stop a channel but not start or raise anything.'
-      : 'Connect the Coyote to switch Pawprints on.';
+  $('#pawHint').textContent = armed ? 'Pawprints are controlling the channels. STOP ALL disables them.'
+    : connected || !pawprints.length ? 'While disabled, Pawprints can stop a channel but not start or raise anything.'
+      : 'Connect the Coyote to enable Pawprints.';
 
   for (const row of $('#pawList').querySelectorAll('.paw')) {
     const l = live[row.dataset.id];

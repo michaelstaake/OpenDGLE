@@ -129,7 +129,7 @@ If you used the ZIP, download and extract a new one, then run `npm install` in i
 - If the Bluetooth link drops, playback is stopped and is never resumed automatically.
 - Closing the app sets both channels to zero before disconnecting.
 
-- Pawprints have their own on/off switch. It is off at launch, and STOP ALL or losing the Coyote turns it off again. While off they can only stop things, never start or raise them.
+- Pawprints have to be enabled in their section before they control anything. They are disabled at launch, and STOP ALL or losing the Coyote disables them again. While disabled they can only stop things, never start or raise them.
 - If a Pawprint disconnects, whatever it was holding on is let go.
 
 ## Layout
