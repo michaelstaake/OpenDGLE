@@ -20,7 +20,7 @@ npm start
 - 10 preset sensations, plus an editor for custom ones (from scratch or from a preset).
 - Timelines: string sensations together (presets and custom, the same one as often as you like), each for a set time. Timelines are saved and loop when they reach the end.
 - Random: a channel keeps picking sensations, timelines, or both. A picked sensation plays for a random time in a range you set; a picked timeline plays through once.
-- Session timer: hold the level, or auto-ramp by +N every X seconds up to each channel's limit.
+- Session timer: hold the level, or auto-ramp by +N up to each channel's limit, either every X seconds or each time the channel's section starts over (the sensation loops, the timeline repeats, or random makes its next pick).
 - `Esc` or **STOP ALL** zeroes both channels at once.
 
 ## Safety behaviour

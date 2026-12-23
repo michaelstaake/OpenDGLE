@@ -101,6 +101,34 @@ test('engine: auto-ramp timer raises the level up to the limit, then stops', asy
   assert.deepStrictEqual(transport.strength, [0, 0]);
 });
 
+test('engine: auto-ramp by section raises each channel when its own section starts over', () => {
+  const { engine } = rig();
+  const { id } = engine.command('saveTimeline', { timeline: { name: 'T', steps: [
+    { sensationId: 'p_tap', durationSec: 1 }, { sensationId: 'p_wave', durationSec: 1.5 },
+  ] } });
+  engine.command('setSource', { channel: 'A', type: 'timeline', id });
+  engine.command('setSource', { channel: 'B', type: 'sensation', id: 'p_pulse' }); // 1 s loop
+  engine.command('setLimit', { channel: 'B', value: 4 });
+  engine.command('timerConfig', { durationSec: 0, mode: 'ramp', rampBy: 'section', rampEverySec: 1, rampStep: 2, channels: { A: true, B: true } });
+  engine.command('timerStart');
+  const levels = () => [engine.ch.A.level, engine.ch.B.level];
+  const ticks = (n) => { for (let k = 0; k < n; k++) engine._tick(); };
+  ticks(10); assert.deepStrictEqual(levels(), [0, 0]);
+  ticks(1); assert.deepStrictEqual(levels(), [0, 2]);
+  ticks(14); assert.deepStrictEqual(levels(), [0, 4]);
+  ticks(1); assert.deepStrictEqual(levels(), [2, 4], 'timeline repeated');
+  ticks(25); assert.deepStrictEqual(levels(), [4, 4], 'B stays at its limit');
+
+  engine.command('setSource', { channel: 'A', type: 'random' });
+  engine.command('setRandom', { channel: 'A', pool: 'sensations', minSec: 2, maxSec: 2 });
+  ticks(20); assert.strictEqual(engine.ch.A.level, 4, 'sensation loops within a pick do not ramp');
+  ticks(1); assert.strictEqual(engine.ch.A.level, 6);
+  engine.command('timerStop');
+  engine.command('play', { channel: 'A' });
+  ticks(50); assert.strictEqual(engine.ch.A.level, 6, 'no ramp outside a session');
+  assert.throws(() => engine.command('timerConfig', { rampBy: 'nope' }));
+});
+
 test('engine: losing the link stops playback', () => {
   const { engine, transport } = rig();
   engine.command('play', { channel: 'A' });

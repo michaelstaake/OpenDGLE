@@ -363,17 +363,32 @@ const fmtClock = (sec) => {
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 };
 
+/** How often a channel's section starts over, for the section duration auto-ramp. */
+function sectionText(c) {
+  const ch = state.channels[c];
+  if (ch.mode === 'random') return `${c}: each random pick`;
+  const tl = ch.mode === 'timeline' ? timelineById(ch.timelineId) : null;
+  const s = sensationById(ch.sensationId);
+  const sec = ch.mode === 'timeline' ? tl && tlTotal(tl) : s && s.points.length / 10;
+  return sec ? `${c}: ${fmtSec(sec)}` : '';
+}
+
 function renderTimer() {
   const t = state.timer, cfg = t.config;
   const connected = state.conn.status === 'connected';
   setIfIdle($('#tDuration'), Math.round(cfg.durationSec / 60 * 100) / 100);
   setIfIdle($('#tStep'), cfg.rampStep);
   setIfIdle($('#tEvery'), cfg.rampEverySec);
+  const bySection = cfg.rampBy === 'section';
+  $('#tRampBy').value = cfg.rampBy;
+  $('#tEveryWrap').classList.toggle('hidden', bySection);
+  const sections = bySection ? CHANNELS.filter((c) => cfg.channels[c]).map(sectionText).filter(Boolean) : [];
+  $('#tRampHint').textContent = [...sections, "up to each channel's limit"].join(' · ');
   $('#tChA').checked = cfg.channels.A;
   $('#tChB').checked = cfg.channels.B;
   $('#tMode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.mode === cfg.mode));
   $('#tRampRow').classList.toggle('hidden', cfg.mode !== 'ramp');
-  $('#timer').querySelectorAll('.timer-form input, .timer-form button').forEach((el) => { el.disabled = t.running; });
+  $('#timer').querySelectorAll('.timer-form input, .timer-form select, .timer-form button').forEach((el) => { el.disabled = t.running; });
 
   const status = $('#timerStatus');
   status.textContent = t.running ? 'RUNNING' : 'IDLE';
@@ -390,7 +405,7 @@ function renderTimer() {
       const next = cfg.rampEverySec - (t.elapsedSec % cfg.rampEverySec);
       const atLimit = CHANNELS.filter((c) => cfg.channels[c] && state.channels[c].playing)
         .every((c) => state.channels[c].level >= state.channels[c].limit);
-      sub += atLimit ? ' · at limit' : ` · +${cfg.rampStep} in ${next}s`;
+      sub += atLimit ? ' · at limit' : ` · +${cfg.rampStep} ${bySection ? 'each section' : `in ${next}s`}`;
     }
   }
   $('#timerSub').textContent = sub;
@@ -406,6 +421,7 @@ const timerCfg = (patch) => send('timerConfig', patch);
 $('#tDuration').onchange = (e) => timerCfg({ durationSec: Math.round(Number(e.target.value) * 60) });
 $('#tStep').onchange = (e) => timerCfg({ rampStep: Number(e.target.value) });
 $('#tEvery').onchange = (e) => timerCfg({ rampEverySec: Number(e.target.value) });
+$('#tRampBy').onchange = (e) => timerCfg({ rampBy: e.target.value });
 $('#tChA').onchange = (e) => timerCfg({ channels: { A: e.target.checked } });
 $('#tChB').onchange = (e) => timerCfg({ channels: { B: e.target.checked } });
 $('#tMode').onclick = (e) => { if (e.target.dataset.mode) timerCfg({ mode: e.target.dataset.mode }); };

@@ -160,6 +160,7 @@ main { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: co
 .timer-clock { min-width: 190px; }
 .clock { font: 300 52px/1 var(--mono); }
 .timer-form { flex: 1; min-width: 380px; }
+.timer-form .inline select { width: auto; }
 .timer-form .field:last-child { margin-bottom: 0; }
 .progress { height: 4px; background: var(--bg); border: 1px solid var(--line); margin-top: 14px; }
 .progress div { height: 100%; width: 0; background: var(--text); }

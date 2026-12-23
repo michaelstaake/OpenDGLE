@@ -11,6 +11,7 @@ const { sanitizeTimeline, cleanRandom } = require('./timelines');
 
 const CHANNELS = ['A', 'B'];
 const MODES = ['sensation', 'timeline', 'random']; // what a channel plays
+const RAMP_BY = ['time', 'section']; // auto-ramp every rampEverySec, or each time the channel's section starts over
 const SOFT_START_STEP = 3; // strength levels per 100 ms while ramping up to the target
 const ACK_TIMEOUT_TICKS = 6;
 const AUTO_CONNECT_TIMEOUT_MS = 15000;
@@ -54,6 +55,7 @@ class Engine extends EventEmitter {
         random: cleanRandom(s.random),
         playing: false,
         cur: null,    // the segment being played: { sid, pos, left, elapsed, tlId, step }
+        startedOver: false, // the section started over this tick
         out: 0,       // strength we currently want on the device (after soft start)
         actual: null, // strength the device last reported
       };
@@ -62,7 +64,7 @@ class Engine extends EventEmitter {
       running: false,
       elapsed: 0, // ticks
       config: {
-        durationSec: 600, mode: 'constant', rampEverySec: 30, rampStep: 1,
+        durationSec: 600, mode: 'constant', rampBy: 'time', rampEverySec: 30, rampStep: 1,
         channels: { A: true, B: true },
         ...(saved.timer ?? {}),
       },
@@ -195,7 +197,12 @@ class Engine extends EventEmitter {
   /** The sensation to send this tick, moving on to the next segment when one runs out. */
   _current(ch) {
     for (let tries = 0; tries < 128; tries++) {
-      if (!ch.cur || ch.cur.left <= 0) ch.cur = this._nextSegment(ch);
+      if (!ch.cur || ch.cur.left <= 0) {
+        const prev = ch.cur;
+        ch.cur = this._nextSegment(ch);
+        // Moving on to a later timeline step is not a new section; anything else is.
+        if (prev && ch.cur && ch.cur.step <= 0) ch.startedOver = true;
+      }
       if (!ch.cur) return null;
       const s = this._sensation(ch.cur.sid);
       if (s) return s;
@@ -330,6 +337,7 @@ class Engine extends EventEmitter {
     for (const c of CHANNELS) {
       const ch = this.ch[c];
       frames[c] = null;
+      ch.startedOver = false;
       if (ch.playing) {
         const s = this._current(ch);
         if (!s) {
@@ -337,6 +345,8 @@ class Engine extends EventEmitter {
         } else {
           const cur = ch.cur;
           cur.pos %= s.points.length;
+          if (ch.mode === 'sensation' && cur.elapsed > 0 && cur.pos === 0) ch.startedOver = true;
+          if (ch.startedOver) this._sectionRamp(c);
           frames[c] = frameAt(s, cur.pos);
           cur.pos = (cur.pos + 1) % s.points.length;
           cur.left--;
@@ -369,6 +379,18 @@ class Engine extends EventEmitter {
     this._changed();
   }
 
+  _ramp(c) {
+    const ch = this.ch[c];
+    ch.level = Math.min(ch.limit, ch.level + this.timer.config.rampStep);
+    this._persist();
+  }
+
+  /** Channel c just started its section over: a sensation loop, a timeline, or a random pick. */
+  _sectionRamp(c) {
+    const { running, config: cfg } = this.timer;
+    if (running && cfg.mode === 'ramp' && cfg.rampBy === 'section' && cfg.channels[c]) this._ramp(c);
+  }
+
   _timerTick() {
     const t = this.timer;
     if (!t.running) return;
@@ -377,12 +399,8 @@ class Engine extends EventEmitter {
     if (active.length === 0) { t.running = false; return; }
     t.elapsed++;
     const done = cfg.durationSec > 0 && t.elapsed >= cfg.durationSec * 10;
-    if (!done && cfg.mode === 'ramp' && t.elapsed % (cfg.rampEverySec * 10) === 0) {
-      for (const c of active) {
-        const ch = this.ch[c];
-        ch.level = Math.min(ch.limit, ch.level + cfg.rampStep);
-      }
-      this._persist();
+    if (!done && cfg.mode === 'ramp' && cfg.rampBy === 'time' && t.elapsed % (cfg.rampEverySec * 10) === 0) {
+      for (const c of active) this._ramp(c);
     }
     if (done) {
       for (const c of active) { this.ch[c].playing = false; }
@@ -472,9 +490,12 @@ const COMMANDS = {
     const cur = this.timer.config;
     const mode = args.mode ?? cur.mode;
     if (!['constant', 'ramp'].includes(mode)) throw new Error('Invalid timer mode');
+    const rampBy = args.rampBy ?? cur.rampBy;
+    if (!RAMP_BY.includes(rampBy)) throw new Error('Invalid ramp interval type');
     this.timer.config = {
       durationSec: int(args.durationSec ?? cur.durationSec, 0, 24 * 3600, 'duration'),
       mode,
+      rampBy,
       rampEverySec: int(args.rampEverySec ?? cur.rampEverySec, 1, 3600, 'ramp interval'),
       rampStep: int(args.rampStep ?? cur.rampStep, 1, 50, 'ramp step'),
       channels: {

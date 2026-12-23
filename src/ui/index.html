@@ -47,7 +47,7 @@
           </div>
           <div class="field" id="tRampRow">
             <span>Ramp</span>
-            <span class="inline">+<input id="tStep" type="number" min="1" max="50" step="1"> every <input id="tEvery" type="number" min="1" max="3600" step="1"> s <span class="dim small">up to each channel's limit</span></span>
+            <span class="inline">+<input id="tStep" type="number" min="1" max="50" step="1"> every <select id="tRampBy" aria-label="Ramp interval"><option value="time">fixed time</option><option value="section">section duration</option></select> <span id="tEveryWrap"><input id="tEvery" type="number" min="1" max="3600" step="1" aria-label="Ramp interval seconds"> s</span> <span class="dim small" id="tRampHint"></span></span>
           </div>
           <div class="field">
             <span>Channels</span>
