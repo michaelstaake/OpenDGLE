@@ -3,15 +3,97 @@
 An open desktop controller for the DG-LAB Coyote 3.0 (Bluetooth name `47L121000`).
 Windows is the supported platform for now.
 
-## Run
+## What it's built with
 
+OpenDGLE is a desktop app written in plain JavaScript, HTML and CSS. There is no build step: the code you download is the code that runs.
+
+- **[Node.js](https://nodejs.org/)** runs JavaScript outside a web browser. You install this yourself. It comes with **npm**, the tool that downloads the other pieces and starts the app.
+- **[Electron](https://www.electronjs.org/)** turns web pages into a desktop app. It bundles its own copy of Chromium (the engine behind Chrome), which draws the window and handles Bluetooth and computer audio. npm fetches it for you.
+- **[ws](https://github.com/websockets/ws)** is a small library that carries messages between the interface and the part that controls the device. npm fetches it for you.
+
+## Prerequisites
+
+- Windows 10 or 11.
+- Node.js 22.12 or newer. The current LTS version is a good choice.
+- An internet connection for the installation, and about 400 MB of free disk space.
+- To control real hardware: a DG-LAB Coyote 3.0, and a computer with Bluetooth Low Energy (built in, or a USB adapter). Pawprint buttons are optional. Without hardware you can still use the [simulator](#launch).
+- Git is optional. It makes updating easier, but you can download a ZIP instead.
+
+## Install
+
+### 1. Install Node.js
+
+Download the **LTS** Windows installer from [nodejs.org](https://nodejs.org/) and run it with the default options. Or, in PowerShell:
+
+```powershell
+winget install -e --id OpenJS.NodeJS.LTS
 ```
+
+Then open a **new** PowerShell window and check that both commands print a version number:
+
+```powershell
+node --version
+npm --version
+```
+
+`node` should report v22.12.0 or higher.
+
+### 2. Get OpenDGLE
+
+With [Git](https://git-scm.com/):
+
+```powershell
+git clone https://github.com/michaelstaake/OpenDGLE.git
+cd OpenDGLE
+```
+
+Without Git: on the [GitHub page](https://github.com/michaelstaake/OpenDGLE), choose **Code → Download ZIP** and extract it. Open the extracted folder (the one containing `package.json`), right-click an empty area and choose **Open in Terminal**. If you don't see that option, open PowerShell and `cd` to the folder.
+
+### 3. Install the app's dependencies
+
+In that folder, run:
+
+```powershell
 npm install
+```
+
+This puts what the app needs in a `node_modules` folder inside the project. You only need to do it once, and again after updating.
+
+## Launch
+
+Turn on Bluetooth in Windows and switch on the Coyote, then run this in the OpenDGLE folder:
+
+```powershell
 npm start
 ```
 
-`npm run sim` starts the app against a simulated Coyote and Pawprints, for working on the UI without hardware.
-`npm test` runs the protocol and engine tests.
+The first launch may take a few minutes while Electron downloads; later ones are quick. When the window opens, pick your Coyote from the app's Bluetooth device list. Don't pair it in Windows settings. Keep the PowerShell window open while you use the app, and close the app window to quit.
+
+Other commands:
+
+| Command | What it does |
+| --- | --- |
+| `npm run sim` | Starts the app with a simulated Coyote and Pawprints, so you can try it without hardware. |
+| `npm test` | Runs the automated tests. |
+
+### Updating
+
+If you used Git, close the app and run this in the OpenDGLE folder:
+
+```powershell
+git pull
+npm install
+```
+
+If you used the ZIP, download and extract a new one, then run `npm install` in it. Your settings are stored separately, so they are kept either way.
+
+### Troubleshooting
+
+- **`node` or `npm` is not recognized:** open a new PowerShell window. If that doesn't help, reinstall Node.js.
+- **"running scripts is disabled on this system":** PowerShell is blocking npm's script. Use `npm.cmd` in place of `npm` (for example `npm.cmd start`), or use Command Prompt.
+- **npm can't find `package.json`:** you are in the wrong folder. `cd` to the one that contains `package.json`.
+- **"Electron failed to install correctly":** check your internet connection, delete the `node_modules\electron` folder, then run `npm install` and `npm start` again.
+- **The Coyote isn't in the list:** make sure it is switched on and nearby, Bluetooth is on in Windows, and it isn't connected to another app such as the DG-LAB phone app.
 
 ## What it does
 
