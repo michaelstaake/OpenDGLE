@@ -435,6 +435,39 @@ const ICONS = {
   edit: svgIcon('<path d="M2.5 13.5l.7-3.2 7.8-7.8 2.5 2.5-7.8 7.8z"/><path d="M9.2 4.3l2.5 2.5"/>'),
 };
 
+/** A sensation or timeline row: name over details, preview canvas, buttons added with btn(). */
+function libraryRow(name, details) {
+  const div = (className, text = '') => {
+    const d = document.createElement('div');
+    d.className = className;
+    d.textContent = text;
+    return d;
+  };
+  const row = div('lib-row');
+  const title = div('lib-title');
+  const nameEl = div('name', name);
+  nameEl.title = name;
+  title.append(nameEl, div('lib-meta', details));
+  const canvas = document.createElement('canvas');
+  const acts = div('acts');
+  row.append(title, canvas, acts);
+  const btn = (label, fn, icon) => {
+    const b = document.createElement('button');
+    b.className = 'ghost';
+    if (icon) {
+      b.classList.add('icon');
+      b.innerHTML = icon;
+      b.title = label;
+      b.setAttribute('aria-label', `${label} ${name}`);
+    } else {
+      b.textContent = label;
+    }
+    b.onclick = fn;
+    acts.appendChild(b);
+  };
+  return { row, canvas, btn };
+}
+
 function renderLibrary() {
   const custom = sensations.filter((s) => !s.builtin);
   renderSensationList($('#customList'), custom);
@@ -450,35 +483,7 @@ function renderLibrary() {
 function renderSensationList(root, list) {
   root.textContent = '';
   for (const s of list) {
-    const row = document.createElement('div');
-    row.className = 'lib-row sensation';
-    const title = document.createElement('div');
-    title.className = 'lib-title';
-    const name = document.createElement('div');
-    name.className = 'name';
-    name.textContent = s.name;
-    name.title = s.name;
-    const meta = document.createElement('div');
-    meta.className = 'lib-meta';
-    meta.textContent = `${(s.points.length / 10).toFixed(1)} s`;
-    title.append(name, meta);
-    const canvas = document.createElement('canvas');
-    const acts = document.createElement('div');
-    acts.className = 'acts';
-    const btn = (label, fn, icon) => {
-      const b = document.createElement('button');
-      b.className = 'ghost';
-      if (icon) {
-        b.classList.add('icon');
-        b.innerHTML = icon;
-        b.title = label;
-        b.setAttribute('aria-label', `${label} ${s.name}`);
-      } else {
-        b.textContent = label;
-      }
-      b.onclick = fn;
-      acts.appendChild(b);
-    };
+    const { row, canvas, btn } = libraryRow(s.name, `${(s.points.length / 10).toFixed(1)} s`);
     btn('To A', () => send('setSource', { channel: 'A', type: 'sensation', id: s.id }));
     btn('To B', () => send('setSource', { channel: 'B', type: 'sensation', id: s.id }));
     btn('Copy', () => openEditor({ ...s, id: null, name: `${s.name} copy`.slice(0, 40) }), ICONS.copy);
@@ -490,7 +495,6 @@ function renderSensationList(root, list) {
         if (confirm(`Delete "${s.name}"?${note}`)) send('deleteSensation', { id: s.id });
       });
     }
-    row.append(title, canvas, acts);
     root.appendChild(row);
     drawSensation(canvas, s, { color: '#8b8b93' });
   }
@@ -513,35 +517,12 @@ function renderTimelines() {
     return;
   }
   for (const t of timelines) {
-    const row = document.createElement('div');
-    row.className = 'lib-row';
-    const name = document.createElement('div');
-    name.className = 'name';
-    name.textContent = t.name;
-    name.title = t.name;
-    const meta = document.createElement('div');
-    meta.className = 'lib-meta';
-    const count = document.createElement('span');
-    count.textContent = `${t.steps.length} step${t.steps.length === 1 ? '' : 's'}`;
-    const len = document.createElement('span');
-    len.textContent = fmtSec(tlTotal(t));
-    meta.append(count, len);
-    const canvas = document.createElement('canvas');
-    const acts = document.createElement('div');
-    acts.className = 'acts';
-    const btn = (label, fn) => {
-      const b = document.createElement('button');
-      b.textContent = label;
-      b.className = 'ghost';
-      b.onclick = fn;
-      acts.appendChild(b);
-    };
+    const { row, canvas, btn } = libraryRow(t.name, `${t.steps.length} step${t.steps.length === 1 ? '' : 's'} · ${fmtSec(tlTotal(t))}`);
     btn('To A', () => send('setSource', { channel: 'A', type: 'timeline', id: t.id }));
     btn('To B', () => send('setSource', { channel: 'B', type: 'timeline', id: t.id }));
-    btn('Edit', () => openTimeline(t));
-    btn('Duplicate', () => openTimeline({ ...t, id: null, name: `${t.name} copy`.slice(0, 40) }));
+    btn('Copy', () => openTimeline({ ...t, id: null, name: `${t.name} copy`.slice(0, 40) }), ICONS.copy);
+    btn('Edit', () => openTimeline(t), ICONS.edit);
     btn('Delete', () => { if (confirm(`Delete timeline "${t.name}"?`)) send('deleteTimeline', { id: t.id }); });
-    row.append(name, meta, canvas, acts);
     root.appendChild(row);
     drawTimeline(canvas, t, { color: '#8b8b93' });
   }
