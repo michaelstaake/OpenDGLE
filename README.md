@@ -1,31 +1,17 @@
 # OpenDGLE
 
-An open desktop controller for the DG-LAB Coyote 3.0 (Bluetooth name `47L121000`).
-Windows is the supported platform for now.
-
-The name stands for **Open** source, **DG**-**L**AB, **E**stim.
-
-> **Use at your own risk.** Using this application may involve risk. It comes with no warranty, and no safety is expected or implied.
-
-There are no published releases at this time. OpenDGLE is a rolling release: the latest version is whatever is in the main branch of this Git repository.
-
-## What it's built with
-
-OpenDGLE is a desktop app written in plain JavaScript, HTML and CSS. There is no build step: the code you download is the code that runs.
-
-- **[Node.js](https://nodejs.org/)** runs JavaScript outside a web browser. You install this yourself. It comes with **npm**, the tool that downloads the other pieces and starts the app.
-- **[Electron](https://www.electronjs.org/)** turns web pages into a desktop app. It bundles its own copy of Chromium (the engine behind Chrome), which draws the window and handles Bluetooth and computer audio. npm fetches it for you.
-- **[ws](https://github.com/websockets/ws)** is a small library that carries messages between the interface and the part that controls the device. npm fetches it for you.
+An open desktop controller for the DG-LAB Coyote 3.0 (Bluetooth name `47L121000`). The name stands for **Open** source, **DG**-**L**AB, **E**stim. At this time, the application only supports Windows PCs. Using this application and/or any e-stim device may involve risk. It comes with no warranty, and no safety is expected or implied.
 
 ## Prerequisites
 
 - Windows 10 or 11.
 - Node.js 22.12 or newer. The current LTS version is a good choice.
-- An internet connection for the installation, and about 400 MB of free disk space.
 - To control real hardware: a DG-LAB Coyote 3.0, and a computer with Bluetooth Low Energy (built in, or a USB adapter). Pawprint buttons are optional. Without hardware you can still use the [simulator](#launch).
 - Git is optional. It makes updating easier, but you can download a ZIP instead.
 
 ## Install
+
+OpenDGLE is a desktop app that uses Node.js, Electron, and ws. There is no build step: the code you download is the code that runs. There are no published releases at this time. OpenDGLE is a rolling release: the latest version is whatever is in the main branch of this Git repository.
 
 ### 1. Install Node.js
 
