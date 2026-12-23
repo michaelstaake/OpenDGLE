@@ -1,10 +1,11 @@
 'use strict';
 // Paired Pawprints and what they do. A Pawprint is
-//   { id, device, name, color, motion, threshold, tolerance, range, rules: [...] }
-// and a rule says "when <trigger>, do <action>":
-//   { id, trigger, action, chance, channel?, until?, seconds?, amount?, source? }
+//   { id, device, name, color, motion, threshold, tolerance, range }
+// and a rule says "when <trigger> happens to any of <pawprints>, do <actions>":
+//   { id, pawprints: [id, ...], trigger, chance, actions: [...] }
+// where an action is { action, channel?, until?, seconds?, amount?, source? }.
 //
-// Rules that can start or raise output only run while Pawprints are switched on.
+// Actions that can start or raise output only run while Pawprints are switched on.
 // That always starts off, and STOP ALL or losing the Coyote switches it off again,
 // so a sensor being bumped can never restart what was just stopped.
 //
@@ -20,7 +21,8 @@ const TRIGGERS = [...BUTTON_TRIGGERS, ...MOTION_TRIGGERS];
 const ACTIONS = ['play', 'stop', 'toggle', 'level', 'boost', 'source', 'next', 'session', 'stopAll'];
 const CHANNELS = { A: ['A'], B: ['B'], both: ['A', 'B'] };
 const ALWAYS_ALLOWED = ['stop', 'stopAll'];
-const MAX_RULES = 20;
+const MAX_RULES = 100;
+const MAX_ACTIONS = 10; // per rule
 
 const DOUBLE_TICKS = 4; // second press within 0.4 s
 const HOLD_TICKS = 8; // held for 0.8 s
@@ -36,37 +38,52 @@ const num = (v, lo, hi, what) => {
 const whole = (...args) => Math.round(num(...args));
 const newRuleId = () => `r_${crypto.randomBytes(6).toString('hex')}`;
 
-function sanitizeRule(input, hasSource) {
-  const { trigger, action } = input ?? {};
-  if (!TRIGGERS.includes(trigger)) throw new Error('Unknown Pawprint trigger');
+/** Stopping, and anything that lasts while held, never waits to see if a press becomes a double or a hold. */
+const isUrgent = (rule) => rule.actions.some((a) => a.until === 'end' || ALWAYS_ALLOWED.includes(a.action));
+
+function sanitizeAction(input, trigger, hasSource) {
+  const { action } = input ?? {};
   if (!ACTIONS.includes(action)) throw new Error('Unknown Pawprint action');
-  const rule = {
-    id: /^r_[0-9a-f]{12}$/.test(input.id) ? input.id : newRuleId(),
-    trigger, action, chance: whole(input.chance ?? 100, 1, 100, 'chance'),
-  };
+  const clean = { action };
   if (action !== 'session' && action !== 'stopAll') {
     if (!Object.hasOwn(CHANNELS, input.channel)) throw new Error('Unknown channel');
-    rule.channel = input.channel;
+    clean.channel = input.channel;
   }
   if (action === 'level') {
-    rule.amount = whole(input.amount, -100, 100, 'level change');
-    if (!rule.amount) throw new Error('A level change cannot be 0');
+    clean.amount = whole(input.amount, -100, 100, 'level change');
+    if (!clean.amount) throw new Error('A level change cannot be 0');
   }
-  if (action === 'boost') rule.amount = whole(input.amount, 1, 100, 'boost');
+  if (action === 'boost') clean.amount = whole(input.amount, 1, 100, 'boost');
   if (action === 'play' || action === 'boost') {
     const allowed = ['time'];
     if (action === 'play') allowed.push('stopped');
     if (trigger !== 'release' && trigger !== 'still') allowed.push('end'); // those have no end to wait for
     if (!allowed.includes(input.until)) throw new Error('That action needs a different ending for this trigger');
-    rule.until = input.until;
-    if (rule.until === 'time') rule.seconds = Math.round(num(input.seconds, 0.1, 600, 'number of seconds') * 10) / 10;
+    clean.until = input.until;
+    if (clean.until === 'time') clean.seconds = Math.round(num(input.seconds, 0.1, 600, 'number of seconds') * 10) / 10;
   }
   if (action === 'source') {
     const { type, id } = input.source ?? {};
     if (!hasSource(type, id)) throw new Error('A rule uses something that no longer exists');
-    rule.source = type === 'sensation' || type === 'timeline' ? { type, id } : { type };
+    clean.source = type === 'sensation' || type === 'timeline' ? { type, id } : { type };
   }
-  return rule;
+  return clean;
+}
+
+function sanitizeRule(input, { hasPawprint, hasSource }) {
+  const { id, pawprints, trigger, chance, actions } = input ?? {};
+  if (!Array.isArray(pawprints) || !pawprints.length) throw new Error('Pick at least one Pawprint for the rule');
+  if (!pawprints.every(hasPawprint)) throw new Error('Unknown Pawprint');
+  if (!TRIGGERS.includes(trigger)) throw new Error('Unknown Pawprint trigger');
+  if (!Array.isArray(actions) || !actions.length) throw new Error('A rule needs something to do');
+  if (actions.length > MAX_ACTIONS) throw new Error(`A rule can do at most ${MAX_ACTIONS} things`);
+  return {
+    id: /^r_[0-9a-f]{12}$/.test(id) ? id : newRuleId(),
+    pawprints: [...new Set(pawprints)],
+    trigger,
+    chance: whole(chance ?? 100, 1, 100, 'chance'),
+    actions: actions.map((a) => sanitizeAction(a, trigger, hasSource)),
+  };
 }
 
 class Pawprints {
@@ -78,7 +95,9 @@ class Pawprints {
     this.armed = false;
     this.scan = { active: false, devices: [] };
     this.pairing = null; // the device picked from the list, until it connects
-    this.items = store.load('pawprints', []).filter((p) => p && p.id && Array.isArray(p.rules));
+    this.items = store.load('pawprints', []).filter((p) => p && p.id);
+    this.rules = store.load('rules', []).filter((r) => r && r.id && Array.isArray(r.pawprints) && Array.isArray(r.actions));
+    this._adoptOldRules();
     this.live = new Map(this.items.map((p) => [p.id, this._fresh()]));
     if (!transport) return;
     transport.on('scan', ({ active, error = null }) => {
@@ -140,8 +159,27 @@ class Pawprints {
     return { available: !!this.transport, armed: this.armed, scan: this.scan, pairing: !!this.pairing, live };
   }
 
+  /** Up to 0.5.3 each Pawprint had its own rules, with one action each. */
+  _adoptOldRules() {
+    const old = this.items.filter((p) => p.rules);
+    if (!old.length) return;
+    for (const p of old) {
+      for (const { id, trigger, chance, ...action } of p.rules) {
+        if (!this.rules.some((r) => r.id === id)) this.rules.push({ id, pawprints: [p.id], trigger, chance, actions: [action] });
+      }
+      delete p.rules;
+    }
+    this.store.save('rules', this.rules);
+    this.store.save('pawprints', this.items);
+  }
+
+  _rulesOf(p, trigger) {
+    return this.rules.filter((r) => r.trigger === trigger && r.pawprints.includes(p.id));
+  }
+
   _saved() {
     this.store.save('pawprints', this.items);
+    this.store.save('rules', this.rules);
     this.engine.emit('pawprints');
   }
 
@@ -220,40 +258,36 @@ class Pawprints {
     this._saved();
   }
 
-  /** Add a rule to a Pawprint, or change the one with the same id, wherever it is now. */
-  saveRule({ pawprint, rule }) {
-    const p = this._get(pawprint);
-    const clean = sanitizeRule(rule, (type, id) => this._hasSource(type, id));
-    const k = p.rules.findIndex((r) => r.id === clean.id);
-    if (k < 0 && p.rules.length >= MAX_RULES) throw new Error(`A Pawprint can have at most ${MAX_RULES} rules`);
+  /** Add a rule, or change the one with the same id. */
+  saveRule({ rule }) {
+    const clean = sanitizeRule(rule, {
+      hasPawprint: (id) => this.items.some((p) => p.id === id),
+      hasSource: (type, id) => this._hasSource(type, id),
+    });
+    const k = this.rules.findIndex((r) => r.id === clean.id);
+    if (k < 0 && this.rules.length >= MAX_RULES) throw new Error(`There can be at most ${MAX_RULES} rules`);
     if (k < 0) {
-      this._dropRule(clean.id);
-      p.rules.push(clean);
+      this.rules.push(clean);
     } else {
-      this._letGo(p, clean.id);
-      p.rules[k] = clean;
+      this._letGo(this.rules[k]);
+      this.rules[k] = clean;
     }
     this._saved();
     return { id: clean.id };
   }
 
   deleteRule({ id }) {
-    if (!this._dropRule(id)) throw new Error('Unknown rule');
+    const rule = this.rules.find((r) => r.id === id);
+    if (!rule) throw new Error('Unknown rule');
+    this._letGo(rule);
+    this.rules = this.rules.filter((r) => r !== rule);
     this._saved();
   }
 
-  _dropRule(id) {
-    const p = this.items.find((x) => x.rules.some((r) => r.id === id));
-    if (!p) return false;
-    this._letGo(p, id);
-    p.rules = p.rules.filter((r) => r.id !== id);
-    return true;
-  }
-
   /** Anything a rule is still holding on would never be let go of once it has changed. */
-  _letGo(p, ruleId) {
-    this.live.get(p.id).waiting = false;
-    this.engine._endHolds((key) => key.startsWith(`${p.id}|`) && key.endsWith(`|${ruleId}`));
+  _letGo(rule) {
+    for (const id of rule.pawprints) this.live.get(id).waiting = false;
+    this.engine._endHolds((key) => key.includes(`|${rule.id}|`));
   }
 
   forget({ id }) {
@@ -261,6 +295,8 @@ class Pawprints {
     this._endPress(id);
     this._endMotion(id);
     this.engine._endHolds((key) => key.startsWith(`${id}|`));
+    for (const r of this.rules) r.pawprints = r.pawprints.filter((x) => x !== id);
+    this.rules = this.rules.filter((r) => r.pawprints.length);
     this.items = this.items.filter((x) => x !== p);
     this.live.delete(id);
     this._syncWanted();
@@ -299,14 +335,17 @@ class Pawprints {
     return type === 'random' || (type === 'audio' && !!this.engine.audioSource);
   }
 
-  /** Drop rules that switch to a sensation or timeline that was just deleted. */
+  /** Drop actions that switch to a sensation or timeline that was just deleted, and rules left with none. */
   dropSource(type, id) {
-    let touched = false;
-    for (const p of this.items) {
-      const rules = p.rules.filter((r) => !(r.source?.type === type && r.source.id === id));
-      if (rules.length !== p.rules.length) { p.rules = rules; touched = true; }
+    const uses = (a) => a.source?.type === type && a.source.id === id;
+    const touched = this.rules.filter((r) => r.actions.some(uses));
+    if (!touched.length) return;
+    for (const r of touched) {
+      this._letGo(r);
+      r.actions = r.actions.filter((a) => !uses(a));
     }
-    if (touched) this._saved();
+    this.rules = this.rules.filter((r) => r.actions.length);
+    this._saved();
   }
 
   // ------------------------------------------------------------ transport
@@ -322,7 +361,7 @@ class Pawprints {
       p = {
         id, device: name ?? this.pairing.name, name: this._newName(),
         color: PP.COLORS.map((_, k) => k + 1).find((k) => !taken.has(k)) ?? 1,
-        motion: 'off', threshold: 60, tolerance: 15, range: null, rules: [],
+        motion: 'off', threshold: 60, tolerance: 15, range: null,
       };
       this.items.push(p);
       this.live.set(id, { ...this._fresh(), wanted: true });
@@ -386,7 +425,7 @@ class Pawprints {
   _press(p, l) {
     if (l.pressed) return;
     const now = this.engine.tickNo;
-    const has = (t) => p.rules.some((r) => r.trigger === t);
+    const has = (t) => this._rulesOf(p, t).length > 0;
     const second = has('double') && now - l.pressAt <= DOUBLE_TICKS;
     l.pressed = true;
     l.held = false;
@@ -399,10 +438,9 @@ class Pawprints {
     }
     l.pressAt = now;
     // With double or hold in use, a plain press has to wait until it is clear which it is.
-    // Stopping, and anything that lasts while held, never waits.
     const canWait = has('double') || has('hold');
-    const waits = (r) => canWait && r.until !== 'end' && !ALWAYS_ALLOWED.includes(r.action);
-    l.waiting = p.rules.some((r) => r.trigger === 'press' && waits(r));
+    const waits = (r) => canWait && !isUrgent(r);
+    l.waiting = this._rulesOf(p, 'press').some(waits);
     this._fire(p, l, 'press', (r) => !waits(r));
   }
 
@@ -446,7 +484,7 @@ class Pawprints {
         this.engine.emit('notice', `Could not measure the position of "${p.name}"`);
       }
       if (l.motionEndAt && now >= l.motionEndAt) this._moveEnd(p, l);
-      const has = (t) => p.rules.some((r) => r.trigger === t);
+      const has = (t) => this._rulesOf(p, t).length > 0;
       if (l.pressed && !l.held && now - l.pressAt >= HOLD_TICKS && has('hold')) {
         l.held = true;
         l.waiting = false;
@@ -454,42 +492,49 @@ class Pawprints {
       }
       if (l.waiting && (!has('double') || now - l.pressAt > DOUBLE_TICKS) && (!has('hold') || !l.pressed)) {
         l.waiting = false;
-        this._fire(p, l, 'press', (r) => r.until !== 'end' && !ALWAYS_ALLOWED.includes(r.action));
+        this._fire(p, l, 'press', (r) => !isUrgent(r));
       }
     }
+  }
+
+  _allowed(a) {
+    return ALWAYS_ALLOWED.includes(a.action) || (this.armed && this.engine.conn.status === 'connected');
   }
 
   _fire(p, l, trigger, filter = () => true) {
     const kind = MOTION_TRIGGERS.includes(trigger) ? 'motion' : 'button';
-    for (const r of p.rules.filter((x) => x.trigger === trigger && filter(x))) {
-      const allowed = ALWAYS_ALLOWED.includes(r.action) || (this.armed && this.engine.conn.status === 'connected');
-      if (!allowed || (r.chance < 100 && this.engine.rng() * 100 >= r.chance)) continue;
+    for (const r of this._rulesOf(p, trigger).filter(filter)) {
+      if (!r.actions.some((a) => this._allowed(a))) continue;
+      if (r.chance < 100 && this.engine.rng() * 100 >= r.chance) continue; // one roll for the whole rule
       l.fired = r.id;
       l.firedCount++;
-      try {
-        this._run(r, `${p.id}|${kind}|${r.id}`);
-      } catch (err) {
-        this.engine.emit('notice', `${p.name}: ${err.message}`);
-      }
+      r.actions.forEach((a, k) => {
+        if (!this._allowed(a)) return; // checked for each one: stopAll switches Pawprints off
+        try {
+          this._run(a, `${p.id}|${kind}|${r.id}|${k}`);
+        } catch (err) {
+          this.engine.emit('notice', `${p.name}: ${err.message}`);
+        }
+      });
     }
   }
 
-  _run(r, key) {
+  _run(a, key) {
     const e = this.engine;
     const cmd = (name, args) => e.commands[name].call(e, args);
-    if (r.action === 'stopAll') { cmd('stopAll'); return; }
-    if (r.action === 'session') { cmd(e.timer.running ? 'timerStop' : 'timerStart'); return; }
-    const ticks = r.until === 'time' ? Math.round(r.seconds * 10) : null;
-    for (const channel of CHANNELS[r.channel]) {
+    if (a.action === 'stopAll') { cmd('stopAll'); return; }
+    if (a.action === 'session') { cmd(e.timer.running ? 'timerStop' : 'timerStart'); return; }
+    const ticks = a.until === 'time' ? Math.round(a.seconds * 10) : null;
+    for (const channel of CHANNELS[a.channel]) {
       const ch = e.ch[channel];
-      if (r.action === 'play' && r.until !== 'stopped') e._hold(ch, key, { kind: 'play', ticks });
-      else if (r.action === 'play') cmd('play', { channel });
-      else if (r.action === 'stop') cmd('stop', { channel });
-      else if (r.action === 'toggle') cmd(ch.playing ? 'stop' : 'play', { channel });
-      else if (r.action === 'level') cmd('nudge', { channel, delta: r.amount });
-      else if (r.action === 'boost') e._hold(ch, key, { kind: 'boost', amount: r.amount, ticks });
-      else if (r.action === 'source') cmd('setSource', { channel, ...r.source });
-      else if (r.action === 'next' && ch.cur && ch.mode !== 'sensation') ch.cur.left = 0;
+      if (a.action === 'play' && a.until !== 'stopped') e._hold(ch, key, { kind: 'play', ticks });
+      else if (a.action === 'play') cmd('play', { channel });
+      else if (a.action === 'stop') cmd('stop', { channel });
+      else if (a.action === 'toggle') cmd(ch.playing ? 'stop' : 'play', { channel });
+      else if (a.action === 'level') cmd('nudge', { channel, delta: a.amount });
+      else if (a.action === 'boost') e._hold(ch, key, { kind: 'boost', amount: a.amount, ticks });
+      else if (a.action === 'source') cmd('setSource', { channel, ...a.source });
+      else if (a.action === 'next' && ch.cur && ch.mode !== 'sensation') ch.cur.left = 0;
     }
     e._syncAudio();
   }

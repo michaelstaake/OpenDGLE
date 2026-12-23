@@ -281,7 +281,7 @@ function createServer({
 
   const timelinesMsg = () => JSON.stringify({ type: 'timelines', timelines: engine.timelines });
 
-  const pawprintsMsg = () => JSON.stringify({ type: 'pawprints', pawprints: engine.paw.items });
+  const pawprintsMsg = () => JSON.stringify({ type: 'pawprints', pawprints: engine.paw.items, rules: engine.paw.rules });
 
   /** Tell a client the app version, who it is and, if that is an admin, the Network settings. */
   const sendAccess = (ws, actor) => {

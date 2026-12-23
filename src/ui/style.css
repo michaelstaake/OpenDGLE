@@ -260,11 +260,13 @@ main { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: co
 .paw-rule.fired { animation: fired 0.9s ease-out; }
 @keyframes fired { from { border-color: var(--ok); background: #1d3326; } to { border-color: transparent; background: transparent; } }
 .seg button .swatch { display: inline-block; margin-right: 7px; }
-.rule-dialog { width: 640px; }
+.rule-dialog { width: 820px; }
 .rule-dialog .field { align-items: flex-start; }
 .rule-dialog .field > span:first-child { padding-top: 7px; }
 .rule-dialog .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .rule-dialog select { width: auto; max-width: 240px; }
+.rule-dialog .checks .inline { gap: 8px 18px; padding-top: 6px; }
+.rule-dialog .field > .icon { display: inline-flex; margin-left: auto; padding: 8px; }
 .rule-dialog input[type="number"] { width: 64px; }
 @media (max-width: 1000px) { .paw { grid-template-columns: 200px 1fr auto; } }
 

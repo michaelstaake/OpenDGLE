@@ -47,8 +47,10 @@ async function rig(id = V1, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'opendgl
     ticks: (n) => { for (let k = 0; k < n; k++) engine._tick(); },
     rules: (rules, more = null) => {
       if (more) engine.command('pawSave', { pawprint: { ...p, ...more } });
-      for (const { id: old } of [...p.rules]) engine.command('pawDeleteRule', { id: old });
-      for (const rule of rules) engine.command('pawSaveRule', { pawprint: p.id, rule });
+      for (const { id: old } of [...engine.paw.rules]) engine.command('pawDeleteRule', { id: old });
+      for (const { trigger, chance, actions, ...action } of rules) {
+        engine.command('pawSaveRule', { rule: { pawprints: [p.id], trigger, chance, actions: actions ?? [action] } });
+      }
     },
     arm: () => engine.command('pawArm', { on: true }),
     press: (on = true) => paws.set(id, BUTTON, on),
@@ -199,7 +201,7 @@ test('setting a position turns it into a tilt trigger', async () => {
 });
 
 test('switching what plays, chance, and deleting what a rule uses', async () => {
-  const { engine, p, rules, arm, press, A } = await rig();
+  const { engine, rules, arm, press, A } = await rig();
   const { id } = engine.command('saveSensation', { sensation: { name: 'Mine', points: [{ hz: 10, i: 50 }] } });
   rules([
     { trigger: 'press', action: 'source', channel: 'both', source: { type: 'sensation', id } },
@@ -213,39 +215,118 @@ test('switching what plays, chance, and deleting what a rule uses', async () => 
   press();
   assert.strictEqual(A.level, 15);
   engine.command('deleteSensation', { id });
-  assert.deepStrictEqual(p.rules.map((r) => r.action), ['level']);
+  assert.deepStrictEqual(engine.paw.rules.flatMap((r) => r.actions.map((a) => a.action)), ['level']);
   assert.throws(() => rules([{ trigger: 'release', action: 'play', channel: 'A', until: 'end' }]));
   assert.throws(() => rules([{ trigger: 'press', action: 'source', channel: 'A', source: { type: 'sensation', id } }]));
 });
 
-test('rules are edited in place, moved between Pawprints, and survive editing the Pawprint', async () => {
-  const { engine, p, arm, press, ticks, A } = await rig();
-  engine.command('pawScan');
+/** A rig with both Pawprints paired. */
+async function rigTwo() {
+  const r = await rig();
+  r.engine.command('pawScan');
   await wait(10);
-  engine.command('pawSelect', { id: V2 });
+  r.engine.command('pawSelect', { id: V2 });
   await wait(10);
-  const other = engine.paw.items[1];
-  const rule = { trigger: 'press', action: 'play', channel: 'A', until: 'end' };
-  const { id } = engine.command('pawSaveRule', { pawprint: V1, rule });
-  engine.command('pawSaveRule', { pawprint: V1, rule: { trigger: 'hold', action: 'stopAll' } });
-  engine.command('pawSaveRule', { pawprint: V1, rule: { ...rule, id, channel: 'both' } });
-  assert.deepStrictEqual(p.rules.map((r) => [r.trigger, r.channel]), [['press', 'both'], ['hold', undefined]]);
+  return { ...r, press2: (on = true) => r.paws.set(V2, BUTTON, on) };
+}
 
-  engine.command('pawSave', { pawprint: { ...p, name: 'Left', rules: [] } });
+test('rules are edited in place, change Pawprints, and survive editing the Pawprint', async () => {
+  const { engine, p, arm, press, ticks, A } = await rigTwo();
+  const rule = { pawprints: [V1], trigger: 'press', actions: [{ action: 'play', channel: 'A', until: 'end' }] };
+  const { id } = engine.command('pawSaveRule', { rule });
+  engine.command('pawSaveRule', { rule: { pawprints: [V1], trigger: 'hold', actions: [{ action: 'stopAll' }] } });
+  engine.command('pawSaveRule', { rule: { ...rule, id, actions: [{ ...rule.actions[0], channel: 'both' }] } });
+  assert.deepStrictEqual(engine.paw.rules.map((r) => [r.trigger, r.actions[0].channel]), [['press', 'both'], ['hold', undefined]]);
+
+  engine.command('pawSave', { pawprint: { ...p, name: 'Left' } });
   assert.strictEqual(p.name, 'Left');
-  assert.strictEqual(p.rules.length, 2);
+  assert.strictEqual(engine.paw.rules.length, 2);
 
   arm();
   press(); ticks(1);
   assert.strictEqual(A.playing, true);
-  engine.command('pawSaveRule', { pawprint: V2, rule: { ...rule, id } });
-  assert.strictEqual(A.playing, false, 'lets go when moved');
-  assert.deepStrictEqual([p.rules.length, other.rules.map((r) => r.id)], [1, [id]]);
+  engine.command('pawSaveRule', { rule: { ...rule, id, pawprints: [V2] } });
+  assert.strictEqual(A.playing, false, 'lets go when changed');
+  assert.deepStrictEqual(engine.paw.rules.map((r) => r.pawprints), [[V2], [V1]]);
   assert.throws(() => engine.command('pawDeleteRule', { id: 'nope' }));
+  assert.throws(() => engine.command('pawSaveRule', { rule: { ...rule, pawprints: [] } }), /at least one Pawprint/);
+  assert.throws(() => engine.command('pawSaveRule', { rule: { ...rule, pawprints: ['nope'] } }), /Unknown Pawprint/);
+  assert.throws(() => engine.command('pawSaveRule', { rule: { ...rule, actions: [] } }), /something to do/);
+});
+
+test('any Pawprint of a rule sets it off, and it holds until the last one lets go', async () => {
+  const { engine, arm, press, press2, ticks, A } = await rigTwo();
+  engine.command('pawSaveRule', { rule: { pawprints: [V1, V2], trigger: 'press', actions: [{ action: 'play', channel: 'A', until: 'end' }] } });
+  arm();
+  press2(); ticks(1);
+  assert.strictEqual(A.playing, true);
+  press(); ticks(1);
+  press2(false); ticks(5);
+  assert.strictEqual(A.playing, true, 'the first one still holds it');
+  press(false); ticks(1);
+  assert.strictEqual(A.playing, false);
+  engine.command('pawForget', { id: V1 });
+  assert.deepStrictEqual(engine.paw.rules.map((r) => r.pawprints), [[V2]]);
+  engine.command('pawForget', { id: V2 });
+  assert.deepStrictEqual(engine.paw.rules, [], 'a rule goes with its last Pawprint');
+});
+
+test('a rule does all its actions, with one roll of the dice', async () => {
+  const { engine, rules, arm, press, ticks, A, B } = await rig();
+  rules([{
+    trigger: 'press', chance: 50, actions: [
+      { action: 'play', channel: 'A', until: 'end' },
+      { action: 'boost', channel: 'A', amount: 3, until: 'end' },
+      { action: 'boost', channel: 'A', amount: 4, until: 'end' },
+      { action: 'level', channel: 'B', amount: 2 },
+    ],
+  }]);
+  arm();
+  const rolls = [0.1, 0.9];
+  engine.rng = () => rolls.shift();
+  press(); ticks(1);
+  assert.deepStrictEqual([A.playing, A.out, B.level], [true, 17, 2]);
+  press(false); ticks(1);
+  assert.strictEqual(A.playing, false);
+  press(); ticks(1);
+  assert.deepStrictEqual([A.playing, B.level], [false, 2]);
+});
+
+test('stopping in a rule works while switched off and blocks what follows a stop everything', async () => {
+  const { engine, rules, arm, press, ticks, A, B } = await rig();
+  rules([
+    { trigger: 'press', actions: [{ action: 'play', channel: 'B', until: 'stopped' }, { action: 'stop', channel: 'A' }] },
+    { trigger: 'double', action: 'level', channel: 'B', amount: 1 },
+  ]);
+  engine.command('play', { channel: 'A' });
+  press();
+  assert.deepStrictEqual([A.playing, B.playing], [false, false], 'only the stop runs, without waiting for a double press');
+  press(false); ticks(6);
+  rules([{ trigger: 'press', actions: [{ action: 'stopAll' }, { action: 'play', channel: 'B', until: 'stopped' }] }]);
+  arm();
+  press(); ticks(1);
+  assert.deepStrictEqual([engine.paw.armed, B.playing], [false, false]);
+});
+
+test('rules saved by older versions are carried over once', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'opendgle-test-'));
+  const old = { id: 'r_0123456789ab', trigger: 'press', action: 'boost', chance: 40, channel: 'B', until: 'time', seconds: 2, amount: 6 };
+  const store = new Store(dir);
+  store.save('pawprints', [{ id: V1, device: '47L120300', name: 'Left', color: 2, motion: 'off', threshold: 60, tolerance: 15, range: null, rules: [old] }]);
+  store.flush();
+  const expected = [{
+    id: old.id, pawprints: [V1], trigger: 'press', chance: 40, actions: [{ action: 'boost', channel: 'B', until: 'time', seconds: 2, amount: 6 }],
+  }];
+  for (let launch = 0; launch < 2; launch++) {
+    const { paw } = new Engine({ transport: new SimTransport(), store: new Store(dir), pawprints: new SimPawprints({ delay: 1 }) });
+    assert.deepStrictEqual(paw.rules, expected);
+    assert.deepStrictEqual([paw.items[0].name, paw.items[0].rules], ['Left', undefined]);
+    paw.store.flush();
+  }
 });
 
 test('disabling Pawprints features lets go, disconnects and is remembered', async () => {
-  const { engine, paws, p, dir, rules, arm, press, ticks, A } = await rig();
+  const { engine, paws, dir, rules, arm, press, ticks, A } = await rig();
   rules([{ trigger: 'press', action: 'play', channel: 'A', until: 'end' }]);
   arm();
   press(); ticks(1);
@@ -268,7 +349,7 @@ test('disabling Pawprints features lets go, disconnects and is remembered', asyn
   await wait(10);
   assert.strictEqual(next.state().pawprints.live[V1].status, 'connected');
   assert.strictEqual(next.state().pawprints.armed, false);
-  assert.strictEqual(next.paw.items[0].rules.length, p.rules.length, 'rules are kept');
+  assert.deepStrictEqual(next.paw.rules, engine.paw.rules, 'rules are kept');
   next.store.flush();
 });
 

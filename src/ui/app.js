@@ -11,6 +11,7 @@ let state = null;
 let sensations = [];
 let timelines = [];
 let pawprints = [];
+let rules = [];
 let ws = null;
 let nextId = 1;
 const waiting = new Map();
@@ -24,7 +25,7 @@ function connect() {
     if (msg.type === 'state') { state = msg.state; render(); }
     else if (msg.type === 'sensations') { sensations = msg.sensations; renderLibrary(); renderTimelines(); renderPawprints(); fillSelects(); if (state) render(); }
     else if (msg.type === 'timelines') { timelines = msg.timelines; renderTimelines(); renderPawprints(); fillSelects(); if (state) render(); }
-    else if (msg.type === 'pawprints') { pawprints = msg.pawprints; renderPawprints(); }
+    else if (msg.type === 'pawprints') { pawprints = msg.pawprints; rules = msg.rules; renderPawprints(); }
     else if (msg.type === 'access') onAccess(msg);
     else if (msg.type === 'audio') onAudio(msg.audio);
     else if (msg.type === 'notice') toast(msg.message);

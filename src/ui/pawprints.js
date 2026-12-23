@@ -4,8 +4,8 @@
 const PAW_COLORS = [['Yellow', '#f2cf3b'], ['Red', '#e5484d'], ['Purple', '#a45cf0'], ['Blue', '#3b78f5'], ['Cyan', '#2fd3dd'], ['Green', '#3ecf6e']];
 const PAW_TRIGGERS = {
   press: 'Pressed', double: 'Pressed twice', hold: 'Held down', release: 'Let go',
-  move: { move: 'Movement starts', tilt: 'Position left', off: 'Motion starts' },
-  still: { move: 'Movement ends', tilt: 'Position regained', off: 'Motion ends' },
+  move: { move: 'Movement starts', tilt: 'Position left', mixed: 'Motion starts', off: 'Motion starts' },
+  still: { move: 'Movement ends', tilt: 'Position regained', mixed: 'Motion ends', off: 'Motion ends' },
 };
 const PAW_ACTIONS = {
   play: 'Play', stop: 'Stop', toggle: 'Play or stop', level: 'Change level', boost: 'Boost level',
@@ -14,7 +14,13 @@ const PAW_ACTIONS = {
 const PAW_CHANNELS = { A: 'A', B: 'B', both: 'A and B' };
 const isMotion = (trigger) => trigger === 'move' || trigger === 'still';
 const triggerLabel = (trigger, motion) => (isMotion(trigger) ? PAW_TRIGGERS[trigger][motion] : PAW_TRIGGERS[trigger]);
-const endLabel = (trigger, motion) => (isMotion(trigger) ? (motion === 'tilt' ? 'until position regained' : 'until movement ends') : 'until let go');
+const endLabel = (trigger, motion) => (!isMotion(trigger) ? 'until let go'
+  : { tilt: 'until position regained', mixed: 'until motion ends' }[motion] ?? 'until movement ends');
+/** How the Pawprints of a rule sense motion: 'move' or 'tilt', 'mixed' if they differ, 'off' if none does. */
+function ruleMotion(r) {
+  const used = new Set(pawprints.filter((p) => r.pawprints.includes(p.id) && p.motion !== 'off').map((p) => p.motion));
+  return used.size > 1 ? 'mixed' : [...used][0] ?? 'off';
+}
 const signed = (n) => `${n > 0 ? '+' : '−'}${Math.abs(n)}`;
 
 function make(tag, className = '', text = '') {
@@ -30,19 +36,24 @@ function swatch(color) {
   return el;
 }
 
-function describeRule(r, motion) {
-  const on = r.channel ? ` ${PAW_CHANNELS[r.channel]}` : '';
-  const until = r.until === 'time' ? ` for ${r.seconds} s` : r.until === 'end' ? ` ${endLabel(r.trigger, motion)}` : '';
-  let what = PAW_ACTIONS[r.action];
-  if (r.action === 'play' || r.action === 'stop' || r.action === 'next') what += on + until;
-  else if (r.action === 'toggle') what = `Play or stop${on}`;
-  else if (r.action === 'level') what = `Level${on} ${signed(r.amount)}`;
-  else if (r.action === 'boost') what = `Boost${on} by ${r.amount}${until}`;
-  else if (r.action === 'source') {
-    const { type, id } = r.source;
+function describeAction(a, trigger, motion) {
+  const on = a.channel ? ` ${PAW_CHANNELS[a.channel]}` : '';
+  const until = a.until === 'time' ? ` for ${a.seconds} s` : a.until === 'end' ? ` ${endLabel(trigger, motion)}` : '';
+  if (a.action === 'play' || a.action === 'stop' || a.action === 'next') return PAW_ACTIONS[a.action] + on + until;
+  if (a.action === 'toggle') return `Play or stop${on}`;
+  if (a.action === 'level') return `Level${on} ${signed(a.amount)}`;
+  if (a.action === 'boost') return `Boost${on} by ${a.amount}${until}`;
+  if (a.action === 'source') {
+    const { type, id } = a.source;
     const name = type === 'random' ? 'Random' : type === 'audio' ? 'Live audio' : (type === 'timeline' ? timelineById(id) : sensationById(id))?.name ?? '?';
-    what = `Switch${on} to ${name}`;
+    return `Switch${on} to ${name}`;
   }
+  return PAW_ACTIONS[a.action];
+}
+
+function describeRule(r) {
+  const motion = ruleMotion(r);
+  const what = r.actions.map((a) => describeAction(a, r.trigger, motion)).join(' + ');
   return `${triggerLabel(r.trigger, motion)} → ${what}${r.chance < 100 ? ` (${r.chance}% chance)` : ''}`;
 }
 
@@ -84,7 +95,7 @@ function renderPawprints() {
     btn('connect', 'Connect', () => send('pawConnect', { id: p.id, on: !state?.pawprints.live[p.id]?.wanted }));
     btn('flash', 'Flash', () => send('pawFlash', { id: p.id }));
     btn('edit', 'Edit', () => openPaw(p), ICONS.edit);
-    btn('forget', 'Forget', () => { if (confirm(`Forget "${p.name}"? Its rules are deleted too.`)) send('pawForget', { id: p.id }); }, ICONS.delete);
+    btn('forget', 'Forget', () => { if (confirm(`Forget "${p.name}"? Rules that use only this Pawprint are deleted too.`)) send('pawForget', { id: p.id }); }, ICONS.delete);
     const mid = make('div');
     mid.append(sense, note);
     row.append(left, mid, acts);
@@ -98,38 +109,46 @@ function renderRules() {
   const root = $('#ruleList');
   root.textContent = '';
   $('#btnNewRule').disabled = !pawprints.length;
-  if (!pawprints.some((p) => p.rules.length)) {
+  if (!rules.length) {
     root.appendChild(make('div', 'empty-note', pawprints.length
       ? 'No rules yet. A rule decides what happens when a Pawprint is pressed or moved.'
       : 'Pair a Pawprint first, then add rules for what happens when it is pressed or moved.'));
   }
-  for (const p of pawprints) {
-    for (const r of p.rules) {
-      const row = make('div', 'paw');
+  for (const r of rules) {
+    const row = make('div', 'paw');
+    const users = pawprints.filter((p) => r.pawprints.includes(p.id));
+    const names = make('div');
+    for (const p of users) {
       const name = make('div', 'name');
       name.append(swatch(p.color), make('span', '', p.name));
-      const text = describeRule(r, p.motion);
-      const line = make('div', 'paw-rule', text);
-      line.dataset.rule = r.id;
-      if (isMotion(r.trigger) && p.motion === 'off') { line.classList.add('dim'); line.textContent += ' — motion is ignored'; }
-      const acts = make('div', 'acts');
-      const btn = (label, icon, fn) => {
-        const b = make('button', 'ghost icon');
-        b.innerHTML = icon;
-        b.title = label;
-        b.setAttribute('aria-label', `${label} rule: ${p.name}, ${text}`);
-        b.onclick = fn;
-        acts.appendChild(b);
-      };
-      btn('Edit', ICONS.edit, () => openRule(p.id, r));
-      btn('Delete', ICONS.delete, () => { if (confirm(`Delete the rule "${p.name}: ${text}"?`)) send('pawDeleteRule', { id: r.id }); });
-      row.append(name, line, acts);
-      root.appendChild(row);
+      names.appendChild(name);
     }
+    const text = describeRule(r);
+    const full = `${users.map((p) => p.name).join(', ')}: ${text}`;
+    const line = make('div', 'paw-rule', text);
+    line.dataset.rule = r.id;
+    const deaf = isMotion(r.trigger) ? users.filter((p) => p.motion === 'off') : [];
+    if (deaf.length === users.length) { line.classList.add('dim'); line.textContent += ' — motion is ignored'; }
+    else if (deaf.length) line.append(make('span', 'dim', ` — motion is ignored on ${deaf.map((p) => p.name).join(', ')}`));
+    const acts = make('div', 'acts');
+    const btn = (label, icon, fn) => {
+      const b = make('button', 'ghost icon');
+      b.innerHTML = icon;
+      b.title = label;
+      b.setAttribute('aria-label', `${label} rule: ${full}`);
+      b.onclick = fn;
+      acts.appendChild(b);
+    };
+    btn('Edit', ICONS.edit, () => openRule(r));
+    btn('Delete', ICONS.delete, () => { if (confirm(`Delete the rule "${full}"?`)) send('pawDeleteRule', { id: r.id }); });
+    row.append(names, line, acts);
+    root.appendChild(row);
   }
   if (ruEd) {
-    if (pawprints.some((p) => p.id === ruEd.pawprint)) renderRuleEditor();
-    else closeRule();
+    // One of its Pawprints may just have been forgotten.
+    const left = ruEd.pawprints.filter((id) => pawprints.some((p) => p.id === id));
+    if (!pawprints.length || (!left.length && ruEd.pawprints.length)) closeRule();
+    else { ruEd.pawprints = left; renderRuleEditor(); }
   }
 }
 
@@ -255,10 +274,13 @@ $('#pwSave').onclick = async () => {
 
 // ------------------------------------------------------------ rule editor
 
-let ruEd = null; // { pawprint: id, rule }
+const MAX_ACTIONS = 10; // same as the backend
+const newAction = () => ({ action: 'play', channel: 'A' });
 
-function openRule(pawprint, rule) {
-  ruEd = { pawprint, rule: structuredClone(rule) };
+let ruEd = null; // the rule being edited
+
+function openRule(rule) {
+  ruEd = structuredClone(rule);
   $('#ruTitle').textContent = rule.id ? 'Edit rule' : 'New rule';
   $('#modalRule').classList.remove('hidden');
   renderRuleEditor();
@@ -270,22 +292,21 @@ function closeRule() {
 }
 
 /** Fill in what a changed trigger or action needs, and nothing it does not. */
-function fixRule(r) {
-  if (r.action !== 'session' && r.action !== 'stopAll') r.channel ??= 'A';
-  if (r.action === 'play' || r.action === 'boost') {
-    const noEnd = r.trigger === 'release' || r.trigger === 'still';
-    if (!r.until || (r.until === 'end' && noEnd) || (r.until === 'stopped' && r.action === 'boost')) r.until = noEnd ? 'time' : 'end';
-    r.seconds ??= 5;
+function fixAction(a, trigger) {
+  if (a.action !== 'session' && a.action !== 'stopAll') a.channel ??= 'A';
+  if (a.action === 'play' || a.action === 'boost') {
+    const noEnd = trigger === 'release' || trigger === 'still';
+    if (!a.until || (a.until === 'end' && noEnd) || (a.until === 'stopped' && a.action === 'boost')) a.until = noEnd ? 'time' : 'end';
+    a.seconds ??= 5;
   }
-  if (r.action === 'level') r.amount ||= 1;
-  if (r.action === 'boost') r.amount = Math.abs(r.amount || 5);
-  if (r.action === 'source') r.source ??= { type: 'random' };
+  if (a.action === 'level') a.amount ||= 1;
+  if (a.action === 'boost') a.amount = Math.abs(a.amount || 5);
+  if (a.action === 'source') a.source ??= { type: 'random' };
 }
 
 function renderRuleEditor() {
-  const r = ruEd.rule;
-  const { motion } = pawprints.find((p) => p.id === ruEd.pawprint);
-  fixRule(r);
+  const r = ruEd;
+  const motion = ruleMotion(r);
   const root = $('#ruBody');
   const focused = root.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
   root.textContent = '';
@@ -296,6 +317,7 @@ function renderRuleEditor() {
     line = make('span', 'inline');
     el.append(make('span', '', label), line);
     root.appendChild(el);
+    return el;
   };
   const select = (label, options, value, onchange) => {
     const el = make('select');
@@ -306,62 +328,102 @@ function renderRuleEditor() {
     line.appendChild(el);
     return el;
   };
-  const number = (label, key, min, max, step = 1) => {
+  const number = (label, target, key, min, max, step = 1) => {
     const el = make('input');
-    Object.assign(el, { type: 'number', min, max, step, value: r[key] });
+    Object.assign(el, { type: 'number', min, max, step, value: target[key] });
     el.setAttribute('aria-label', label);
     el.onchange = () => {
-      r[key] = Math.min(max, Math.max(min, Number(el.value) || (step < 1 ? min : 1)));
-      el.value = r[key];
+      target[key] = Math.min(max, Math.max(min, Number(el.value) || (step < 1 ? min : 1)));
+      el.value = target[key];
     };
     line.appendChild(el);
   };
 
-  field('When');
-  select('Pawprint', pawprints.map((p) => [p.id, p.name]), ruEd.pawprint, (v) => { ruEd.pawprint = v; });
-  const when = Object.keys(PAW_TRIGGERS).filter((t) => !isMotion(t) || motion !== 'off' || t === r.trigger);
-  select('What happens to it', when.map((t) => [t, triggerLabel(t, motion)]), r.trigger, (v) => { r.trigger = v; });
-  if (motion === 'off') {
-    line.append(make('span', 'dim small', isMotion(r.trigger)
-      ? 'This Pawprint ignores motion, so this never runs. Edit the Pawprint to change that.'
-      : 'This Pawprint ignores motion. Edit the Pawprint to use movement in rules.'));
+  field('Pawprints').classList.add('checks');
+  for (const p of pawprints) {
+    const label = make('label', 'check');
+    const box = make('input');
+    box.type = 'checkbox';
+    box.checked = r.pawprints.includes(p.id);
+    box.setAttribute('aria-label', `Pawprint ${p.name}`);
+    box.onchange = () => {
+      r.pawprints = pawprints.map((x) => x.id).filter((id) => (id === p.id ? box.checked : r.pawprints.includes(id)));
+      renderRuleEditor();
+    };
+    label.append(box, swatch(p.color), make('span', '', p.name));
+    line.appendChild(label);
   }
 
-  field('Do');
-  select('What to do', Object.entries(PAW_ACTIONS), r.action, (v) => { r.action = v; });
-  if (r.action !== 'session' && r.action !== 'stopAll') select('Channel', Object.entries(PAW_CHANNELS), r.channel, (v) => { r.channel = v; });
-  if (r.action === 'level') { line.append('by'); number('Level change', 'amount', -100, 100); }
-  if (r.action === 'boost') { line.append('by'); number('Boost', 'amount', 1, 100); }
-  if (r.action === 'play' || r.action === 'boost') {
-    const ends = [['time', 'for a set time']];
-    if (r.trigger !== 'release' && r.trigger !== 'still') ends.unshift(['end', endLabel(r.trigger, motion)]);
-    if (r.action === 'play') ends.push(['stopped', 'until stopped']);
-    select('For how long', ends, r.until, (v) => { r.until = v; });
-    if (r.until === 'time') { number('Seconds', 'seconds', 0.1, 600, 0.1); line.append('s'); }
+  field('When');
+  const when = Object.keys(PAW_TRIGGERS).filter((t) => !isMotion(t) || motion !== 'off' || t === r.trigger);
+  select('What happens', when.map((t) => [t, triggerLabel(t, motion)]), r.trigger, (v) => { r.trigger = v; });
+  if (r.pawprints.length > 1) line.append(make('span', 'dim small', 'on any of them'));
+  const deaf = pawprints.filter((p) => r.pawprints.includes(p.id) && p.motion === 'off').map((p) => p.name);
+  if (deaf.length && (motion === 'off' || isMotion(r.trigger))) {
+    const who = `${deaf.join(', ')} ${deaf.length > 1 ? 'ignore' : 'ignores'} motion`;
+    line.append(make('span', 'dim small', isMotion(r.trigger)
+      ? `${who}, so ${motion === 'off' ? 'this never runs' : 'only the others trigger this'}. Edit the Pawprint to change that.`
+      : `${who}. Edit the Pawprint to use movement in rules.`));
   }
-  if (r.action === 'source') {
-    const value = r.source.id ? `${r.source.type}:${r.source.id}` : r.source.type;
-    const el = select('Switch to', [['random', 'Random'], ['audio', 'Live audio']], value, (v) => {
-      const cut = v.indexOf(':');
-      r.source = cut < 0 ? { type: v } : { type: v.slice(0, cut), id: v.slice(cut + 1) };
-    });
-    appendGroup(el, 'Timelines', timelines, 'timeline:');
-    appendSensationGroups(el, 'sensation:');
-    el.value = value;
-  }
+
+  r.actions.forEach((a, k) => {
+    fixAction(a, r.trigger);
+    const nth = r.actions.length > 1 ? `, action ${k + 1}` : '';
+    const row = field(k ? 'And' : 'Do');
+    select(`What to do${nth}`, Object.entries(PAW_ACTIONS), a.action, (v) => { a.action = v; });
+    if (a.action !== 'session' && a.action !== 'stopAll') select(`Channel${nth}`, Object.entries(PAW_CHANNELS), a.channel, (v) => { a.channel = v; });
+    if (a.action === 'level') { line.append('by'); number(`Level change${nth}`, a, 'amount', -100, 100); }
+    if (a.action === 'boost') { line.append('by'); number(`Boost${nth}`, a, 'amount', 1, 100); }
+    if (a.action === 'play' || a.action === 'boost') {
+      const ends = [['time', 'for a set time']];
+      if (r.trigger !== 'release' && r.trigger !== 'still') ends.unshift(['end', endLabel(r.trigger, motion)]);
+      if (a.action === 'play') ends.push(['stopped', 'until stopped']);
+      select(`For how long${nth}`, ends, a.until, (v) => { a.until = v; });
+      if (a.until === 'time') { number(`Seconds${nth}`, a, 'seconds', 0.1, 600, 0.1); line.append('s'); }
+    }
+    if (a.action === 'source') {
+      const value = a.source.id ? `${a.source.type}:${a.source.id}` : a.source.type;
+      const el = select(`Switch to${nth}`, [['random', 'Random'], ['audio', 'Live audio']], value, (v) => {
+        const cut = v.indexOf(':');
+        a.source = cut < 0 ? { type: v } : { type: v.slice(0, cut), id: v.slice(cut + 1) };
+      });
+      appendGroup(el, 'Timelines', timelines, 'timeline:');
+      appendSensationGroups(el, 'sensation:');
+      el.value = value;
+    }
+    if (r.actions.length > 1) {
+      const b = make('button', 'ghost icon');
+      b.innerHTML = ICONS.delete;
+      b.title = 'Remove';
+      b.setAttribute('aria-label', `Remove action ${k + 1}`);
+      b.onclick = () => { r.actions.splice(k, 1); renderRuleEditor(); };
+      row.appendChild(b);
+    }
+  });
+
+  field('');
+  const add = make('button', '', 'Add action');
+  add.setAttribute('aria-label', 'Add action');
+  add.disabled = r.actions.length >= MAX_ACTIONS;
+  add.onclick = () => {
+    r.actions.push(newAction());
+    renderRuleEditor();
+    $(`[aria-label="What to do, action ${r.actions.length}"]`, root).focus();
+  };
+  line.appendChild(add);
 
   field('Chance');
-  number('Chance in percent', 'chance', 1, 100);
+  number('Chance in percent', r, 'chance', 1, 100);
   line.append('%');
 
-  if (focused) $(`[aria-label="${focused}"]`, root)?.focus();
+  if (focused) [...root.querySelectorAll('[aria-label]')].find((el) => el.getAttribute('aria-label') === focused)?.focus();
 }
 
-$('#btnNewRule').onclick = () => openRule(pawprints[0].id, { trigger: 'press', action: 'play', channel: 'A', until: 'end', chance: 100 });
+$('#btnNewRule').onclick = () => openRule({ pawprints: [pawprints[0].id], trigger: 'press', chance: 100, actions: [newAction()] });
 $('#ruCancel').onclick = closeRule;
 $('#ruSave').onclick = async () => {
   try {
-    await send('pawSaveRule', ruEd);
+    await send('pawSaveRule', { rule: ruEd });
     toast('Saved the rule');
     closeRule();
   } catch { /* toast already shown */ }
