@@ -8,11 +8,13 @@ const crypto = require('node:crypto');
 const P = require('./protocol');
 const { PRESETS, sanitize, frameAt } = require('./sensations');
 const { sanitizeTimeline, cleanRandom } = require('./timelines');
+const { Pawprints } = require('./pawprints');
 const { BANDS, MAX_BOOST, analyze, toPoint, packPoints } = require('./audio');
 
 const CHANNELS = ['A', 'B'];
 const MODES = ['sensation', 'timeline', 'random', 'audio']; // what a channel plays
 const RAMP_BY = ['time', 'section']; // auto-ramp every rampEverySec, or each time the channel's section starts over
+const SECTIONS = ['timer', 'audio', 'pawprints', 'timelines', 'customSensations', 'presetSensations'];
 const SOFT_START_STEP = 3; // strength levels per 100 ms while ramping up to the target
 const ACK_TIMEOUT_TICKS = 6;
 const AUTO_CONNECT_TIMEOUT_MS = 15000;
@@ -25,8 +27,11 @@ const int = (v, lo, hi, what) => {
 };
 
 class Engine extends EventEmitter {
-  /** audioSource (optional): start(), stop(), and 'status' and 'spectrum' events. */
-  constructor({ transport, store, rng = Math.random, audioSource = null }) {
+  /**
+   * audioSource (optional): start(), stop(), and 'status' and 'spectrum' events.
+   * pawprints (optional): the transport for Pawprints, see electron/pawprint-transport.js.
+   */
+  constructor({ transport, store, rng = Math.random, audioSource = null, pawprints = null }) {
     super();
     this.transport = transport;
     this.audioSource = audioSource;
@@ -68,6 +73,8 @@ class Engine extends EventEmitter {
         playing: false,
         cur: null,    // the segment being played: { sid, pos, left, elapsed, tlId, step }
         startedOver: false, // the section started over this tick
+        holds: new Map(), // temporary plays and boosts from Pawprints: key -> { kind, amount, ticks }
+        heldPlay: false,  // playing only because of a hold, so it stops when the last one ends
         out: 0,       // strength we currently want on the device (after soft start)
         actual: null, // strength the device last reported
       };
@@ -81,6 +88,11 @@ class Engine extends EventEmitter {
         ...(saved.timer ?? {}),
       },
     };
+
+    // Sections of the main page that are folded away. Kept here rather than in the
+    // browser because the port, and with it the browser's storage, can change.
+    this.collapsed = Array.isArray(saved.collapsed) ? saved.collapsed.filter((x) => SECTIONS.includes(x)) : [];
+    this.paw = new Pawprints({ engine: this, transport: pawprints, store });
 
     this.seq = 0;
     this.pending = null;
@@ -107,6 +119,7 @@ class Engine extends EventEmitter {
       this._loop = setTimeout(loop, Math.max(0, startAt + (n + 1) * P.TICK_MS - Date.now()));
     };
     this._loop = setTimeout(loop, P.TICK_MS);
+    this.paw.start(this.settings.autoConnect);
     if (this.settings.autoConnect && this.lastDevice) {
       this.transport.scan({ showAll: false, autoSelectId: this.lastDevice.id });
       this._autoTimer = setTimeout(() => {
@@ -128,6 +141,7 @@ class Engine extends EventEmitter {
       await new Promise((r) => setTimeout(r, 150));
     }
     this.transport.disconnect();
+    this.paw.transport?.shutdown();
     this.store.flush();
   }
 
@@ -153,7 +167,7 @@ class Engine extends EventEmitter {
       const now = playing && cur
         ? { sensationId: cur.sid, timelineId: cur.tlId, step: cur.step, elapsed: cur.elapsed, pos: cur.pos }
         : null;
-      channels[c] = { level, limit, mode, sensationId, timelineId, random, band, playing, now, out, actual };
+      channels[c] = { level, limit, mode, sensationId, timelineId, random, band, playing, now, out, actual, boost: this._boost(this.ch[c]) };
     }
     return {
       conn: { ...this.conn },
@@ -163,6 +177,8 @@ class Engine extends EventEmitter {
       timer: { running: this.timer.running, elapsedSec: Math.floor(this.timer.elapsed / 10), config: this.timer.config },
       settings: this.settings,
       audio: { ...this.audio, available: !!this.audioSource },
+      pawprints: this.paw.state(),
+      collapsed: this.collapsed,
     };
   }
 
@@ -181,7 +197,7 @@ class Engine extends EventEmitter {
     }
     this.store.save('settings', {
       channels, timer: this.timer.config, settings: this.settings, lastDevice: this.lastDevice,
-      audio: { sensitivity: this.audio.sensitivity },
+      audio: { sensitivity: this.audio.sensitivity }, collapsed: this.collapsed,
     });
   }
 
@@ -207,8 +223,53 @@ class Engine extends EventEmitter {
   }
 
   _stopEverything() {
-    for (const c of CHANNELS) { this.ch[c].playing = false; this.ch[c].out = 0; }
+    for (const c of CHANNELS) this._halt(this.ch[c]);
     this.timer.running = false;
+    this.paw.disarm();
+  }
+
+  _halt(ch) {
+    ch.playing = false;
+    ch.out = 0;
+    ch.heldPlay = false;
+    ch.holds.clear();
+  }
+
+  /** Start playing to stay: no longer tied to a Pawprint letting go. */
+  _begin(ch) {
+    ch.heldPlay = false;
+    if (!ch.playing) { ch.playing = true; ch.cur = null; }
+  }
+
+  // --------------------------------------------------------------- holds
+
+  /** Play or boost for a while: for h.ticks, or until _endHolds() when that is null. */
+  _hold(ch, key, h) {
+    if (h.kind === 'play' && !ch.playing) { this._begin(ch); ch.heldPlay = true; }
+    ch.holds.set(key, h);
+  }
+
+  _endHolds(match) {
+    for (const c of CHANNELS) {
+      const ch = this.ch[c];
+      for (const [key, h] of ch.holds) if (match(key, h)) ch.holds.delete(key);
+      if (ch.heldPlay && ![...ch.holds.values()].some((h) => h.kind === 'play')) {
+        ch.heldPlay = false;
+        ch.playing = false;
+        ch.out = 0;
+      }
+    }
+  }
+
+  _boost(ch) {
+    let sum = 0;
+    for (const h of ch.holds.values()) if (h.kind === 'boost') sum += h.amount;
+    return sum;
+  }
+
+  /** The strength a playing channel should reach. Never above its limit. */
+  _target(ch) {
+    return Math.min(ch.level + this._boost(ch), ch.limit);
   }
 
   // ------------------------------------------------------------- playback
@@ -277,10 +338,11 @@ class Engine extends EventEmitter {
     for (const c of CHANNELS) {
       const ch = this.ch[c];
       if (ch.timelineId !== id) continue;
-      if (ch.mode === 'timeline') { ch.playing = false; ch.out = 0; ch.mode = 'sensation'; }
+      if (ch.mode === 'timeline') { this._halt(ch); ch.mode = 'sensation'; }
       ch.timelineId = null;
     }
     this._resetPlayback((cur) => cur.tlId === id);
+    this.paw.dropSource('timeline', id);
   }
 
   // ----------------------------------------------------------- live audio
@@ -384,10 +446,12 @@ class Engine extends EventEmitter {
       // and settled, follow the wheel instead of fighting it.
       for (const c of CHANNELS) {
         const ch = this.ch[c];
-        const settled = ch.out === Math.min(ch.level, ch.limit);
+        const settled = ch.out === this._target(ch);
         if (ch.playing && settled && ch.actual !== ch.out) {
-          ch.level = Math.min(ch.actual, ch.limit);
-          ch.out = ch.level;
+          // Turned below a boost: the boost is over, otherwise it would push back up.
+          if (ch.actual < this._boost(ch)) for (const [key, h] of ch.holds) if (h.kind === 'boost') ch.holds.delete(key);
+          ch.level = P.clamp(ch.actual - this._boost(ch), 0, ch.limit);
+          ch.out = this._target(ch);
           this._persist();
         }
       }
@@ -399,8 +463,10 @@ class Engine extends EventEmitter {
 
   _tick() {
     this.tickNo++;
-    if (this.conn.status !== 'connected') return;
+    this.paw.tick();
+    if (this.conn.status !== 'connected') { this._changed(); return; }
     this._timerTick();
+    this._endHolds((_key, h) => h.ticks !== null && h.ticks-- <= 0);
 
     const frames = {};
     for (const c of CHANNELS) {
@@ -413,7 +479,7 @@ class Engine extends EventEmitter {
       } else if (ch.playing) {
         const s = this._current(ch);
         if (!s) {
-          ch.playing = false;
+          this._halt(ch);
         } else {
           const cur = ch.cur;
           cur.pos %= s.points.length;
@@ -425,7 +491,7 @@ class Engine extends EventEmitter {
           cur.elapsed++;
         }
       }
-      const target = ch.playing ? Math.min(ch.level, ch.limit) : 0;
+      const target = ch.playing ? this._target(ch) : 0;
       if (ch.out > target) ch.out = target; // going down is always immediate
       else if (ch.out < target) ch.out = this.settings.softStart ? Math.min(target, ch.out + SOFT_START_STEP) : target;
     }
@@ -475,7 +541,7 @@ class Engine extends EventEmitter {
       for (const c of active) this._ramp(c);
     }
     if (done) {
-      for (const c of active) { this.ch[c].playing = false; }
+      for (const c of active) this._halt(this.ch[c]);
       t.running = false;
       this.emit('notice', 'Session complete');
     }
@@ -559,12 +625,10 @@ const COMMANDS = {
   play(args) {
     const ch = this._chan(args);
     this._requireConnected();
-    if (!ch.playing) { ch.playing = true; ch.cur = null; }
+    this._begin(ch);
   },
   stop(args) {
-    const ch = this._chan(args);
-    ch.playing = false;
-    ch.out = 0;
+    this._halt(this._chan(args));
   },
   stopAll() {
     this._stopEverything();
@@ -595,16 +659,14 @@ const COMMANDS = {
     const cfg = this.timer.config;
     const chans = CHANNELS.filter((c) => cfg.channels[c]);
     if (chans.length === 0) throw new Error('Select at least one channel for the session');
-    for (const c of chans) {
-      if (!this.ch[c].playing) { this.ch[c].playing = true; this.ch[c].cur = null; }
-    }
+    for (const c of chans) this._begin(this.ch[c]);
     this.timer.elapsed = 0;
     this.timer.running = true;
   },
   timerStop() {
     if (!this.timer.running) return;
     for (const c of CHANNELS) {
-      if (this.timer.config.channels[c]) { this.ch[c].playing = false; this.ch[c].out = 0; }
+      if (this.timer.config.channels[c]) this._halt(this.ch[c]);
     }
     this.timer.running = false;
   },
@@ -632,7 +694,7 @@ const COMMANDS = {
     for (const c of CHANNELS) {
       const ch = this.ch[c];
       if (ch.sensationId !== id) continue;
-      if (ch.mode === 'sensation') { ch.playing = false; ch.out = 0; }
+      if (ch.mode === 'sensation') this._halt(ch);
       ch.sensationId = PRESETS[0].id;
     }
     // Timelines lose the steps that used it; a timeline left with no steps goes too.
@@ -648,6 +710,7 @@ const COMMANDS = {
     }
     for (const tlId of emptied) this._removeTimeline(tlId);
     this._resetPlayback((cur) => cur.sid === id);
+    this.paw.dropSource('sensation', id);
     this.store.save('sensations', this.custom);
     if (touched) { this.store.save('timelines', this.timelines); this.emit('timelines'); }
     this._persist();
@@ -676,6 +739,24 @@ const COMMANDS = {
     this.store.save('timelines', this.timelines);
     this._persist();
     this.emit('timelines');
+  },
+
+  pawScan() { this.paw.startScan(); },
+  pawCancelScan() { this.paw.cancelScan(); },
+  pawSelect(args) { this.paw.select(args); },
+  pawArm(args) { this.paw.arm(args); },
+  pawConnect(args) { this.paw.connect(args); },
+  pawSave(args) { this.paw.save(args); },
+  pawForget(args) { this.paw.forget(args); },
+  pawFlash(args) { this.paw.flash(args); },
+  pawCalibrate(args) { this.paw.calibrate(args); },
+
+  /** Fold a section of the main page away, or open it again. */
+  setCollapsed({ section, collapsed }) {
+    if (!SECTIONS.includes(section)) throw new Error('Unknown section');
+    this.collapsed = this.collapsed.filter((x) => x !== section);
+    if (collapsed) this.collapsed.push(section);
+    this._persist();
   },
 
   setSettings(args) {

@@ -83,9 +83,12 @@ function createServer({ engine, uiDir, host = '127.0.0.1', port = 47121 }) {
 
   const timelinesMsg = () => JSON.stringify({ type: 'timelines', timelines: engine.timelines });
 
+  const pawprintsMsg = () => JSON.stringify({ type: 'pawprints', pawprints: engine.paw.items });
+
   engine.on('state', (json) => broadcast(`{"type":"state","state":${json}}`));
   engine.on('sensations', () => broadcast(sensationsMsg()));
   engine.on('timelines', () => broadcast(timelinesMsg()));
+  engine.on('pawprints', () => broadcast(pawprintsMsg()));
   // About 40 small messages a second. A client that falls behind skips some rather than lagging.
   engine.on('audio', (json) => {
     const text = `{"type":"audio","audio":${json}}`;
@@ -96,6 +99,7 @@ function createServer({ engine, uiDir, host = '127.0.0.1', port = 47121 }) {
   wss.on('connection', (ws) => {
     ws.send(sensationsMsg());
     ws.send(timelinesMsg());
+    ws.send(pawprintsMsg());
     ws.send(JSON.stringify({ type: 'state', state: engine.state() }));
     ws.on('message', (raw) => {
       let msg;

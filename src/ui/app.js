@@ -10,6 +10,7 @@ const MAX_STRENGTH = 200;
 let state = null;
 let sensations = [];
 let timelines = [];
+let pawprints = [];
 let ws = null;
 let nextId = 1;
 const waiting = new Map();
@@ -21,8 +22,9 @@ function connect() {
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === 'state') { state = msg.state; render(); }
-    else if (msg.type === 'sensations') { sensations = msg.sensations; renderLibrary(); renderTimelines(); fillSelects(); if (state) render(); }
-    else if (msg.type === 'timelines') { timelines = msg.timelines; renderTimelines(); fillSelects(); if (state) render(); }
+    else if (msg.type === 'sensations') { sensations = msg.sensations; renderLibrary(); renderTimelines(); renderPawprints(); fillSelects(); if (state) render(); }
+    else if (msg.type === 'timelines') { timelines = msg.timelines; renderTimelines(); renderPawprints(); fillSelects(); if (state) render(); }
+    else if (msg.type === 'pawprints') { pawprints = msg.pawprints; renderPawprints(); }
     else if (msg.type === 'audio') onAudio(msg.audio);
     else if (msg.type === 'notice') toast(msg.message);
     else if (msg.type === 'reply') {
@@ -157,7 +159,7 @@ function buildChannels() {
       <div class="panel-head"><h2>Channel ${c}</h2><span class="tag" data-r="status">IDLE</span></div>
       <div class="level-row">
         <div class="level-num" data-r="level">0</div>
-        <div class="level-meta">LEVEL / <span data-r="limitText" title="This channel's limit. Change it in Settings.">${MAX_STRENGTH}</span><br>OUTPUT <b data-r="actual">–</b></div>
+        <div class="level-meta">LEVEL / <span data-r="limitText" title="This channel's limit. Change it in Settings.">${MAX_STRENGTH}</span><br>OUTPUT <b data-r="actual">–</b> <span data-r="boost" title="Temporarily raised by a Pawprint, never above the limit"></span></div>
         <div class="nudge">
           <button data-nudge="-5">−5</button><button data-nudge="-1">−1</button><button data-nudge="1">+1</button><button data-nudge="5">+5</button>
         </div>
@@ -338,6 +340,7 @@ function renderChannel(c) {
 
   r('level').textContent = ch.level;
   r('actual').textContent = connected && ch.actual != null ? ch.actual : '–';
+  r('boost').textContent = ch.playing && ch.boost ? `BOOST +${ch.boost}` : '';
   // The meter and slider span 0 to the channel's limit, which may itself be 0.
   const actual = connected ? ch.actual ?? 0 : 0;
   r('fill').style.width = `${ch.limit ? Math.min(1, actual / ch.limit) * 100 : 0}%`;
@@ -865,9 +868,30 @@ function render() {
   renderAudio();
   for (const c of CHANNELS) renderChannel(c);
   renderTimer();
+  renderPawLive();
+  renderFolds();
 }
+
+// ------------------------------------------------------------ folding sections
+
+function renderFolds() {
+  let opened = false;
+  document.querySelectorAll('main > .panel').forEach((panel) => {
+    const folded = state.collapsed.includes(panel.id);
+    if (panel.classList.contains('folded') === folded) return;
+    panel.classList.toggle('folded', folded);
+    $('.fold', panel).setAttribute('aria-expanded', String(!folded));
+    if (!folded) opened = true;
+  });
+  // Canvases have no size while folded away, so draw them now.
+  if (opened) { renderLibrary(); renderTimelines(); drawSpectrum(); }
+}
+document.querySelectorAll('main > .panel .fold').forEach((b) => {
+  const section = b.closest('.panel').id;
+  b.onclick = () => { if (state) send('setCollapsed', { section, collapsed: !state.collapsed.includes(section) }); };
+});
 
 window.addEventListener('resize', () => { render(); renderLibrary(); renderTimelines(); drawEditor(); drawTlEditor(); });
 
 buildChannels();
-connect();
+window.addEventListener('DOMContentLoaded', connect); // once pawprints.js is loaded too

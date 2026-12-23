@@ -8,12 +8,14 @@ const { Engine } = require('../backend/engine');
 const { Store } = require('../backend/store');
 const { createServer } = require('../backend/server');
 const { SimTransport } = require('../backend/sim-transport');
+const { SimPawprints } = require('../backend/sim-pawprints');
 const { BleTransport } = require('./ble-transport');
+const { PawprintTransport } = require('./pawprint-transport');
 const { AudioCapture } = require('./audio-capture');
 
 const SIMULATE = process.argv.includes('--sim');
 
-let engine, server, transport, mainWindow;
+let engine, server, transport, pawprints, mainWindow;
 let quitting = false;
 
 if (!app.requestSingleInstanceLock()) {
@@ -31,7 +33,8 @@ if (!app.requestSingleInstanceLock()) {
 async function boot() {
   const store = new Store(path.join(app.getPath('userData'), SIMULATE ? 'data-sim' : 'data'));
   transport = SIMULATE ? new SimTransport() : new BleTransport();
-  engine = new Engine({ transport, store, audioSource: new AudioCapture() });
+  pawprints = SIMULATE ? new SimPawprints({ demo: true }) : new PawprintTransport();
+  engine = new Engine({ transport, store, audioSource: new AudioCapture(), pawprints });
   server = createServer({ engine, uiDir: path.join(__dirname, '..', 'ui') });
   const port = await server.listen();
   const url = `http://127.0.0.1:${port}/`;
@@ -74,6 +77,7 @@ app.on('before-quit', (e) => {
     .finally(() => {
       server?.close();
       transport?.destroy?.();
+      pawprints?.destroy?.();
       app.quit();
     });
 });

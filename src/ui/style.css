@@ -225,3 +225,36 @@ main { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: co
 .au-sens { display: flex; flex: 1; align-items: center; gap: 12px; margin-right: 8px; }
 .au-sens .lbl { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
 #auSensText { width: 56px; text-align: right; }
+
+/* ------------------------------------------------------------ folding sections */
+.panel-head > h2:has(.fold) { flex: 1; }
+.fold { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; }
+.fold:hover, .fold:active { background: none; color: #fff; }
+.fold::before { content: ""; width: 7px; height: 7px; margin: -4px 3px 0 1px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); flex: none; }
+.fold:hover::before { border-color: var(--text); }
+.folded .fold::before { transform: rotate(-45deg); margin: 0 5px 0 -1px; }
+.panel.folded { padding-bottom: 14px; }
+.panel.folded > .panel-head { margin-bottom: 0; }
+.panel.folded > .panel-body { display: none; }
+
+/* ------------------------------------------------------------ pawprints */
+#pawHint { margin-bottom: 10px; }
+.paw { display: grid; grid-template-columns: 260px 1fr auto; align-items: start; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.paw .name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.paw .name span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paw .acts { display: flex; gap: 6px; }
+.paw .acts button { padding: 4px 9px; font-size: 12px; }
+.paw .acts button.icon { display: inline-flex; align-items: center; padding: 4px 7px; }
+.paw .sense { display: flex; gap: 6px; margin-top: 6px; min-height: 21px; }
+.swatch { width: 10px; height: 10px; flex: none; background: var(--sw); }
+.paw-rule { padding: 1px 6px; border-left: 2px solid transparent; }
+.paw-rule.fired { animation: fired 0.9s ease-out; }
+@keyframes fired { from { border-color: var(--ok); background: #1d3326; } to { border-color: transparent; background: transparent; } }
+.seg button .swatch { display: inline-block; margin-right: 7px; }
+#pwRules { max-height: 40vh; overflow: auto; }
+.pw-rule { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.pw-rule select { width: auto; max-width: 240px; }
+.pw-rule input[type="number"] { width: 64px; }
+.pw-rule button { padding: 4px 9px; font-size: 12px; }
+.pw-rule .dim { flex-basis: 100%; }
+@media (max-width: 1000px) { .paw { grid-template-columns: 200px 1fr auto; } }

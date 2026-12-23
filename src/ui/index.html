@@ -25,81 +25,104 @@
 
     <section class="panel" id="timer">
       <div class="panel-head">
-        <h2>Session timer</h2>
+        <h2><button class="fold" aria-expanded="true">Session timer</button></h2>
         <span id="timerStatus" class="tag">IDLE</span>
       </div>
-      <div class="timer-body">
-        <div class="timer-clock">
-          <div id="timerClock" class="clock">10:00</div>
-          <div id="timerSub" class="dim small">ready</div>
-        </div>
-        <div class="timer-form">
-          <label class="field">
-            <span>Duration</span>
-            <span class="inline"><input id="tDuration" type="number" min="0" max="1440" step="1"> min <span class="dim small">0 = until stopped</span></span>
-          </label>
-          <div class="field">
-            <span>Mode</span>
-            <span class="seg" id="tMode">
-              <button data-mode="constant">Hold level</button>
-              <button data-mode="ramp">Auto-ramp</button>
-            </span>
+      <div class="panel-body">
+        <div class="timer-body">
+          <div class="timer-clock">
+            <div id="timerClock" class="clock">10:00</div>
+            <div id="timerSub" class="dim small">ready</div>
           </div>
-          <div class="field" id="tRampRow">
-            <span>Ramp</span>
-            <span class="inline">+<input id="tStep" type="number" min="1" max="50" step="1"> every <select id="tRampBy" aria-label="Ramp interval"><option value="time">fixed time</option><option value="section">section duration</option></select> <span id="tEveryWrap"><input id="tEvery" type="number" min="1" max="3600" step="1" aria-label="Ramp interval seconds"> s</span> <span class="dim small" id="tRampHint"></span></span>
+          <div class="timer-form">
+            <label class="field">
+              <span>Duration</span>
+              <span class="inline"><input id="tDuration" type="number" min="0" max="1440" step="1"> min <span class="dim small">0 = until stopped</span></span>
+            </label>
+            <div class="field">
+              <span>Mode</span>
+              <span class="seg" id="tMode">
+                <button data-mode="constant">Hold level</button>
+                <button data-mode="ramp">Auto-ramp</button>
+              </span>
+            </div>
+            <div class="field" id="tRampRow">
+              <span>Ramp</span>
+              <span class="inline">+<input id="tStep" type="number" min="1" max="50" step="1"> every <select id="tRampBy" aria-label="Ramp interval"><option value="time">fixed time</option><option value="section">section duration</option></select> <span id="tEveryWrap"><input id="tEvery" type="number" min="1" max="3600" step="1" aria-label="Ramp interval seconds"> s</span> <span class="dim small" id="tRampHint"></span></span>
+            </div>
+            <div class="field">
+              <span>Channels</span>
+              <span class="inline">
+                <label class="check"><input id="tChA" type="checkbox"><span class="ca">A</span></label>
+                <label class="check"><input id="tChB" type="checkbox"><span class="cb">B</span></label>
+              </span>
+            </div>
           </div>
-          <div class="field">
-            <span>Channels</span>
-            <span class="inline">
-              <label class="check"><input id="tChA" type="checkbox"><span class="ca">A</span></label>
-              <label class="check"><input id="tChB" type="checkbox"><span class="cb">B</span></label>
-            </span>
+          <div class="timer-actions">
+            <button id="tStart" class="primary big">Start session</button>
           </div>
         </div>
-        <div class="timer-actions">
-          <button id="tStart" class="primary big">Start session</button>
-        </div>
+        <div class="progress"><div id="timerBar"></div></div>
       </div>
-      <div class="progress"><div id="timerBar"></div></div>
     </section>
 
     <section class="panel" id="audio">
       <div class="panel-head">
-        <h2>Live Audio</h2>
+        <h2><button class="fold" aria-expanded="true">Live Audio</button></h2>
         <span id="auStatus" class="tag">OFF</span>
       </div>
-      <canvas id="auSpectrum"></canvas>
-      <div class="au-bands dim small"><span>Lows</span><span>Highs</span></div>
-      <div class="au-row">
-        <label class="au-sens"><span class="lbl">Sensitivity</span><input id="auSens" type="range" min="-24" max="24" step="1"><span id="auSensText" class="mono small"></span></label>
-        <button class="ghost" id="auToA">To A</button>
-        <button class="ghost" id="auToB">To B</button>
+      <div class="panel-body">
+        <canvas id="auSpectrum"></canvas>
+        <div class="au-bands dim small"><span>Lows</span><span>Highs</span></div>
+        <div class="au-row">
+          <label class="au-sens"><span class="lbl">Sensitivity</span><input id="auSens" type="range" min="-24" max="24" step="1"><span id="auSensText" class="mono small"></span></label>
+          <button class="ghost" id="auToA">To A</button>
+          <button class="ghost" id="auToB">To B</button>
+        </div>
+        <div id="auHint" class="dim small"></div>
       </div>
-      <div id="auHint" class="dim small"></div>
+    </section>
+
+    <section class="panel" id="pawprints">
+      <div class="panel-head">
+        <h2><button class="fold" aria-expanded="true">Pawprints</button></h2>
+        <span id="pawStatus" class="tag">OFF</span>
+        <button id="btnPawArm">Switch on</button>
+        <button id="btnPawPair">Pair a Pawprint</button>
+      </div>
+      <div class="panel-body">
+        <div id="pawHint" class="dim small"></div>
+        <div id="pawList"></div>
+      </div>
     </section>
 
     <section class="panel" id="timelines">
       <div class="panel-head">
-        <h2>Timelines</h2>
+        <h2><button class="fold" aria-expanded="true">Timelines</button></h2>
         <button id="btnNewTl">New timeline</button>
       </div>
-      <div id="timelineList"></div>
+      <div class="panel-body">
+        <div id="timelineList"></div>
+      </div>
     </section>
 
     <section class="panel" id="customSensations">
       <div class="panel-head">
-        <h2>Custom Sensations</h2>
+        <h2><button class="fold" aria-expanded="true">Custom Sensations</button></h2>
         <button id="btnNew">New sensation</button>
       </div>
-      <div id="customList"></div>
+      <div class="panel-body">
+        <div id="customList"></div>
+      </div>
     </section>
 
     <section class="panel" id="presetSensations">
       <div class="panel-head">
-        <h2>Preset Sensations</h2>
+        <h2><button class="fold" aria-expanded="true">Preset Sensations</button></h2>
       </div>
-      <div id="presetList"></div>
+      <div class="panel-body">
+        <div id="presetList"></div>
+      </div>
     </section>
   </main>
 
@@ -122,7 +145,7 @@
       <label class="field"><span>Channel A limit</span><span class="inline"><input id="sLimitA" type="number" min="0" step="1"> <span class="dim small">0–200, the level can never go above this</span></span></label>
       <label class="field"><span>Channel B limit</span><span class="inline"><input id="sLimitB" type="number" min="0" step="1"> <span class="dim small">0–200, the level can never go above this</span></span></label>
       <label class="check row"><input id="sSoft" type="checkbox"><span>Soft start <span class="dim small">ease up to the level instead of jumping</span></span></label>
-      <label class="check row"><input id="sAuto" type="checkbox"><span>Reconnect to the last device on launch</span></label>
+      <label class="check row"><input id="sAuto" type="checkbox"><span>Reconnect to the last Coyote and to Pawprints on launch</span></label>
       <label class="field"><span>Frequency balance</span><span class="inline"><input id="sFreqBal" type="number" min="0" max="255"> <span class="dim small">0–255, higher = stronger low-frequency throb</span></span></label>
       <label class="field"><span>Intensity balance</span><span class="inline"><input id="sIntBal" type="number" min="0" max="255"> <span class="dim small">0–255, higher = stronger low-frequency pulses</span></span></label>
       <p class="dim small" id="sAddr"></p>
@@ -179,7 +202,42 @@
     </div>
   </div>
 
+  <div id="modalPawScan" class="modal hidden">
+    <div class="dialog">
+      <div class="panel-head"><h2>Pair a Pawprint</h2><span class="tag live" id="pawScanTag">SCANNING</span></div>
+      <p class="dim small">Switch the Pawprint on, then press and hold its button until the lights alternate between white and blue. It does not need to be paired in Windows.</p>
+      <div id="pawScanList" class="list"></div>
+      <div class="dialog-foot"><div class="spacer"></div><button id="pawScanCancel">Cancel</button></div>
+    </div>
+  </div>
+
+  <div id="modalPaw" class="modal hidden">
+    <div class="dialog wide">
+      <div class="panel-head"><h2>Edit Pawprint</h2><span id="pwLive" class="dim small mono"></span></div>
+      <label class="field"><span>Name</span><input id="pwName" type="text" maxlength="40"></label>
+      <div class="field"><span>Light</span><span class="seg" id="pwColor"></span></div>
+      <div class="field">
+        <span>Motion</span>
+        <span class="seg" id="pwMotion">
+          <button data-motion="off">Ignore</button><button data-motion="move">Movement</button><button data-motion="tilt">Leaving a position</button>
+        </span>
+      </div>
+      <label class="field" id="pwThresholdRow"><span>Threshold</span><span class="inline"><input id="pwThreshold" type="number" min="1" max="400" step="1"> <span class="dim small">1–400, lower reacts to gentler movement</span></span></label>
+      <div class="field" id="pwTiltRow"><span>Position</span><span class="inline">
+        <button id="pwCalibrate">Set position</button> allow <input id="pwTolerance" type="number" min="2" max="90" step="1" aria-label="Allowed tilt in degrees">° either way
+        <span id="pwCalText" class="dim small"></span></span></div>
+      <div class="lane-head"><span>Actions</span></div>
+      <div id="pwRules"></div>
+      <div class="tl-add">
+        <button id="pwAdd">Add action</button>
+        <span class="dim small">Actions only run while Pawprints are switched on, except stopping, which always works. Nothing goes above a channel's limit.</span>
+      </div>
+      <div class="dialog-foot"><div class="spacer"></div><button id="pwCancel">Cancel</button><button id="pwSave" class="primary">Save</button></div>
+    </div>
+  </div>
+
   <div id="toast" class="hidden"></div>
   <script src="app.js"></script>
+  <script src="pawprints.js"></script>
 </body>
 </html>
