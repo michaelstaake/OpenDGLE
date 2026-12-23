@@ -68,23 +68,6 @@
       </div>
     </section>
 
-    <section class="panel" id="audio">
-      <div class="panel-head">
-        <h2><button class="fold" aria-expanded="true">Live Audio</button></h2>
-        <span id="auStatus" class="tag">OFF</span>
-      </div>
-      <div class="panel-body">
-        <canvas id="auSpectrum"></canvas>
-        <div class="au-bands dim small"><span>Lows</span><span>Highs</span></div>
-        <div class="au-row">
-          <label class="au-sens"><span class="lbl">Sensitivity</span><input id="auSens" type="range" min="-24" max="24" step="1"><span id="auSensText" class="mono small"></span></label>
-          <button class="ghost" id="auToA">To A</button>
-          <button class="ghost" id="auToB">To B</button>
-        </div>
-        <div id="auHint" class="dim small"></div>
-      </div>
-    </section>
-
     <section class="panel" id="pawprints">
       <div class="panel-head">
         <h2><button class="fold" aria-expanded="true">Pawprints</button></h2>
@@ -106,6 +89,23 @@
       <div class="panel-body">
         <div id="ruleHint" class="dim small">Rules run while Pawprints are switched on, except stopping, which always works. Nothing goes above a channel's limit.</div>
         <div id="ruleList"></div>
+      </div>
+    </section>
+
+    <section class="panel" id="audio">
+      <div class="panel-head">
+        <h2><button class="fold" aria-expanded="true">Live Audio</button></h2>
+        <span id="auStatus" class="tag">OFF</span>
+      </div>
+      <div class="panel-body">
+        <canvas id="auSpectrum"></canvas>
+        <div class="au-bands dim small"><span>Lows</span><span>Highs</span></div>
+        <div class="au-row">
+          <label class="au-sens"><span class="lbl">Sensitivity</span><input id="auSens" type="range" min="-24" max="24" step="1"><span id="auSensText" class="mono small"></span></label>
+          <button class="ghost" id="auToA">To A</button>
+          <button class="ghost" id="auToB">To B</button>
+        </div>
+        <div id="auHint" class="dim small"></div>
       </div>
     </section>
 
