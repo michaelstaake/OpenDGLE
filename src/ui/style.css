@@ -251,6 +251,8 @@ main { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: co
 .paw { display: grid; grid-template-columns: 260px 1fr auto; align-items: start; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
 .paw .name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .paw .name span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paw-status { display: flex; align-items: center; gap: 6px; }
+.paw-status .battery { flex: none; }
 .paw .acts { display: flex; gap: 6px; }
 .paw .acts button { padding: 4px 9px; font-size: 13px; }
 .paw .acts button.icon { display: inline-flex; align-items: center; padding: 4px 7px; }

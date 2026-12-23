@@ -398,7 +398,7 @@ function renderTop() {
   if (conn.status !== 'disconnected' && conn.status !== 'scanning' && conn.name) text += ` · ${conn.name}`;
   if (conn.status === 'disconnected' && conn.error) text = conn.error;
   $('#connText').textContent = text;
-  renderBattery(conn.status === 'connected' ? conn.battery : null);
+  renderBattery($('#battery'), conn.status === 'connected' ? conn.battery : null);
   // Esc sends the stop even while the button is gray.
   $('#btnStopAll').disabled = !state.timer.running
     && CHANNELS.every((c) => !state.channels[c].playing && !(conn.status === 'connected' && state.channels[c].actual > 0));
@@ -409,13 +409,12 @@ function renderTop() {
 }
 
 /** Four bars, one for each quarter of charge that is at least partly left. */
-function renderBattery(percent) {
-  const el = $('#battery');
+function renderBattery(el, percent) {
   el.classList.toggle('hidden', percent == null);
   if (percent == null) return;
   const bars = Math.min(4, Math.max(1, Math.ceil(percent / 25)));
   el.dataset.bars = bars;
-  el.title = `Battery ${bars}/4`;
+  el.title = `Battery ${percent}%`;
   el.setAttribute('aria-label', el.title);
 }
 

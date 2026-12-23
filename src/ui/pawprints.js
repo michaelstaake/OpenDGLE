@@ -80,7 +80,13 @@ function renderPawprints() {
     tag('moving', p.motion === 'tilt' ? 'OUT OF POSITION' : 'MOVING');
     const status = make('div', 'lib-meta');
     status.dataset.r = 'status';
-    left.append(name, status);
+    const battery = make('span', 'battery hidden');
+    battery.dataset.r = 'battery';
+    battery.setAttribute('role', 'img');
+    for (let k = 0; k < 4; k++) battery.append(make('i'));
+    const line = make('div', 'paw-status');
+    line.append(status, battery);
+    left.append(name, line);
 
     const note = make('div', 'dim small', p.motion === 'tilt' && !p.range ? 'Its position has not been set yet. Edit it to do that.' : '');
 
@@ -175,7 +181,8 @@ function renderPawLive() {
     const l = live[row.dataset.id];
     if (!l) continue;
     const r = (name) => $(`[data-r="${name}"]`, row);
-    r('status').textContent = PAW_STATUS[l.status] + (l.battery != null ? ` · battery ${l.battery}%` : '') + (l.calibrating ? ' · measuring position' : '');
+    r('status').textContent = PAW_STATUS[l.status] + (l.calibrating ? ' · measuring position' : '');
+    renderBattery(r('battery'), l.status === 'connected' ? l.battery : null);
     r('pressed').classList.toggle('hidden', !l.pressed);
     r('moving').classList.toggle('hidden', !l.moving);
     r('connect').textContent = l.wanted ? 'Disconnect' : 'Connect';

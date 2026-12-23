@@ -11,6 +11,7 @@ const BATTERY = uuid('1500');
 
 const RECONNECT_DELAY_MS = 2500;
 const RECONNECT_ATTEMPTS = 60;
+const BATTERY_POLL_MS = 60000;
 
 let device = null;
 let writeChar = null;
@@ -18,6 +19,7 @@ let wantConnected = false;
 let generation = 0;
 let busy = false;
 let queued = null;
+let batteryTimer = null;
 
 const emit = (evt) => window.host.emit(evt);
 const status = (s, extra = {}) => emit({
@@ -28,6 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function dropDevice() {
   wantConnected = false;
   writeChar = null;
+  clearInterval(batteryTimer);
   if (device) {
     device.removeEventListener('gattserverdisconnected', onDisconnected);
     try { device.gatt.disconnect(); } catch { /* already gone */ }
@@ -81,20 +84,28 @@ async function connect(gen) {
   busy = false;
   queued = null;
   status('connected');
-  readBattery(server).catch(() => { /* battery is optional */ });
+  watchBattery(server, w).catch(() => { /* battery is optional */ });
 }
 
-async function readBattery(server) {
+async function watchBattery(server, link) {
   const service = await server.getPrimaryService(BATTERY_SERVICE);
   const c = await service.getCharacteristic(BATTERY);
-  const report = (v) => emit({ type: 'battery', value: v.getUint8(0) });
-  c.addEventListener('characteristicvaluechanged', (e) => report(e.target.value));
-  report(await c.readValue());
-  await c.startNotifications();
+  // Reads and notifications both arrive through this event.
+  c.addEventListener('characteristicvaluechanged', (e) => {
+    if (writeChar === link && e.target.value.byteLength) emit({ type: 'battery', value: e.target.value.getUint8(0) });
+  });
+  try { await c.startNotifications(); } catch { /* the polling below still works */ }
+  // The first value can be an old one and notifications may never come, so keep asking.
+  const read = () => c.readValue().catch(() => { /* try again next time */ });
+  if (writeChar !== link) return; // disconnected meanwhile
+  clearInterval(batteryTimer);
+  batteryTimer = setInterval(read, BATTERY_POLL_MS);
+  await read();
 }
 
 async function onDisconnected() {
   writeChar = null;
+  clearInterval(batteryTimer);
   if (!wantConnected) return;
   const gen = generation;
   // The Coyote powers down when idle; keep trying so it comes back by itself
