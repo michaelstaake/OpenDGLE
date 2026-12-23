@@ -429,48 +429,68 @@ $('#tStart').onclick = () => send(state?.timer.running ? 'timerStop' : 'timerSta
 
 // ------------------------------------------------------------ library
 
+const svgIcon = (body) => `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">${body}</svg>`;
+const ICONS = {
+  copy: svgIcon('<path d="M5.5 5.5h8v8h-8z"/><path d="M3.5 10.5h-1v-8h8v1"/>'),
+  edit: svgIcon('<path d="M2.5 13.5l.7-3.2 7.8-7.8 2.5 2.5-7.8 7.8z"/><path d="M9.2 4.3l2.5 2.5"/>'),
+};
+
 function renderLibrary() {
-  const root = $('#libraryList');
+  const custom = sensations.filter((s) => !s.builtin);
+  renderSensationList($('#customList'), custom);
+  renderSensationList($('#presetList'), sensations.filter((s) => s.builtin));
+  if (!custom.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-note';
+    empty.textContent = 'No custom sensations yet. Create a new one, or copy a preset to start from it.';
+    $('#customList').appendChild(empty);
+  }
+}
+
+function renderSensationList(root, list) {
   root.textContent = '';
-  for (const s of sensations) {
+  for (const s of list) {
     const row = document.createElement('div');
-    row.className = 'lib-row';
+    row.className = 'lib-row sensation';
+    const title = document.createElement('div');
+    title.className = 'lib-title';
     const name = document.createElement('div');
     name.className = 'name';
     name.textContent = s.name;
     name.title = s.name;
     const meta = document.createElement('div');
     meta.className = 'lib-meta';
-    const tag = document.createElement('span');
-    tag.className = `tag ${s.builtin ? '' : 'custom'}`;
-    tag.textContent = s.builtin ? 'PRESET' : 'CUSTOM';
-    const len = document.createElement('span');
-    len.textContent = `${(s.points.length / 10).toFixed(1)} s`;
-    meta.append(tag, len);
+    meta.textContent = `${(s.points.length / 10).toFixed(1)} s`;
+    title.append(name, meta);
     const canvas = document.createElement('canvas');
     const acts = document.createElement('div');
     acts.className = 'acts';
-    const btn = (label, fn, cls = 'ghost') => {
+    const btn = (label, fn, icon) => {
       const b = document.createElement('button');
-      b.textContent = label;
-      b.className = cls;
+      b.className = 'ghost';
+      if (icon) {
+        b.classList.add('icon');
+        b.innerHTML = icon;
+        b.title = label;
+        b.setAttribute('aria-label', `${label} ${s.name}`);
+      } else {
+        b.textContent = label;
+      }
       b.onclick = fn;
       acts.appendChild(b);
     };
     btn('To A', () => send('setSource', { channel: 'A', type: 'sensation', id: s.id }));
     btn('To B', () => send('setSource', { channel: 'B', type: 'sensation', id: s.id }));
-    if (s.builtin) {
-      btn('Customize', () => openEditor({ ...s, id: null, name: `${s.name} copy` }));
-    } else {
-      btn('Edit', () => openEditor(s));
-      btn('Duplicate', () => openEditor({ ...s, id: null, name: `${s.name} copy`.slice(0, 40) }));
+    btn('Copy', () => openEditor({ ...s, id: null, name: `${s.name} copy`.slice(0, 40) }), ICONS.copy);
+    if (!s.builtin) {
+      btn('Edit', () => openEditor(s), ICONS.edit);
       btn('Delete', () => {
         const used = timelines.filter((t) => t.steps.some((st) => st.sensationId === s.id)).length;
         const note = used ? `\n\nIt is used in ${used} timeline${used === 1 ? '' : 's'}; those steps will be removed too.` : '';
         if (confirm(`Delete "${s.name}"?${note}`)) send('deleteSensation', { id: s.id });
       });
     }
-    row.append(name, meta, canvas, acts);
+    row.append(title, canvas, acts);
     root.appendChild(row);
     drawSensation(canvas, s, { color: '#8b8b93' });
   }
