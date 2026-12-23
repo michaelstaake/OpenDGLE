@@ -160,7 +160,7 @@ function buildChannels() {
           <button data-nudge="-5">−5</button><button data-nudge="-1">−1</button><button data-nudge="1">+1</button><button data-nudge="5">+5</button>
         </div>
       </div>
-      <div class="meter"><div class="fill" data-r="fill"></div><div class="limit" data-r="limitMark"></div></div>
+      <div class="meter"><div class="fill" data-r="fill"></div></div>
       <input type="range" min="0" max="${MAX_STRENGTH}" step="1" data-r="slider" aria-label="Channel ${c} level">
       <div class="ch-row"><span class="lbl">Play</span><select data-r="source" aria-label="Channel ${c}: what to play"></select></div>
       <div class="ch-row" data-r="randomRow">
@@ -260,10 +260,14 @@ function renderChannel(c) {
 
   r('level').textContent = ch.level;
   r('actual').textContent = connected && ch.actual != null ? ch.actual : '–';
-  r('fill').style.width = `${((connected ? ch.actual ?? 0 : 0) / MAX_STRENGTH) * 100}%`;
-  r('limitMark').style.left = `${(ch.limit / MAX_STRENGTH) * 100}%`;
+  // The meter and slider span 0 to the channel's limit, which may itself be 0.
+  const actual = connected ? ch.actual ?? 0 : 0;
+  r('fill').style.width = `${ch.limit ? Math.min(1, actual / ch.limit) * 100 : 0}%`;
   const slider = r('slider');
-  if (document.activeElement !== slider || Number(slider.value) > ch.limit) slider.value = ch.level;
+  // Check before changing max: the browser clamps the value to the new max.
+  const syncSlider = document.activeElement !== slider || Number(slider.value) > ch.limit;
+  slider.max = ch.limit;
+  if (syncSlider) slider.value = ch.level;
   r('limitText').textContent = ch.limit;
   setIfIdle($(`#sLimit${c}`), ch.limit);
   if (document.activeElement !== r('source')) r('source').value = sourceValue(ch);
