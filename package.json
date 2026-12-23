@@ -1,6 +1,6 @@
 {
   "name": "opendgle",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Open desktop controller for the DG-LAB Coyote 3.0",
   "main": "src/electron/main.js",
   "license": "Unlicense",
