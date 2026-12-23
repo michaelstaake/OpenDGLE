@@ -64,6 +64,21 @@
       <div class="progress"><div id="timerBar"></div></div>
     </section>
 
+    <section class="panel" id="audio">
+      <div class="panel-head">
+        <h2>Live Audio</h2>
+        <span id="auStatus" class="tag">OFF</span>
+      </div>
+      <canvas id="auSpectrum"></canvas>
+      <div class="au-bands dim small"><span>Bass</span><span>Mids</span><span>Treble</span></div>
+      <div class="au-row">
+        <label class="au-sens"><span class="lbl">Sensitivity</span><input id="auSens" type="range" min="-24" max="24" step="1"><span id="auSensText" class="mono small"></span></label>
+        <button class="ghost" id="auToA">To A</button>
+        <button class="ghost" id="auToB">To B</button>
+      </div>
+      <div id="auHint" class="dim small"></div>
+    </section>
+
     <section class="panel" id="timelines">
       <div class="panel-head">
         <h2>Timelines</h2>

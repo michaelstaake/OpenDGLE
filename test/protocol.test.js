@@ -9,6 +9,8 @@ const { PRESETS, frameAt, sanitize } = require('../src/backend/sensations');
 const { Engine } = require('../src/backend/engine');
 const { SimTransport } = require('../src/backend/sim-transport');
 const { Store } = require('../src/backend/store');
+const { EventEmitter } = require('node:events');
+const { analyze, toPoint, packPoints } = require('../src/backend/audio');
 
 const hex = (b) => b.toString('hex').toUpperCase();
 
@@ -54,10 +56,10 @@ test('there are 10 valid presets and every frame is in range', () => {
   }
 });
 
-function rig() {
+function rig(audioSource = null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'opendgle-test-'));
   const transport = new SimTransport();
-  const engine = new Engine({ transport, store: new Store(dir) });
+  const engine = new Engine({ transport, store: new Store(dir), audioSource });
   transport.connected = true;
   transport.emit('status', { status: 'connected', name: 'sim', id: 'SIM' });
   const run = async (ticks) => {
@@ -204,4 +206,55 @@ test('engine: random picks sensations, timelines or both, without immediate repe
   engine.command('deleteTimeline', { id: tl.id });
   assert.ok(collect('timelines', 30).every((s) => s.timelineId === null), 'falls back to sensations');
   assert.deepStrictEqual(engine.ch.A.random, { pool: 'timelines', minSec: 1, maxSec: 2 });
+});
+
+/** Spectrum of a single tone, as an AnalyserNode would report it. */
+function tone(hz, db) {
+  const bins = new Float32Array(1024).fill(-Infinity);
+  bins[Math.round(hz / (48000 / 2048))] = db;
+  return bins;
+}
+
+test('audio: loudness and pitch land in the right band', () => {
+  const low = analyze(tone(100, -20), 48000), high = analyze(tone(5000, -20), 48000);
+  assert.ok(low.bands.bass.db > -20 && low.bands.treble.db === -120);
+  assert.ok(high.bands.treble.db > -20 && high.bands.bass.db === -120);
+  assert.ok(high.bands.all.pitch > low.bands.all.pitch);
+  assert.ok(low.spectrum.indexOf(Math.max(...low.spectrum)) < high.spectrum.indexOf(Math.max(...high.spectrum)));
+  assert.strictEqual(toPoint({ db: -120, pitch: 0 }, 'all', 24).i, 0, 'silence is silent at any sensitivity');
+  assert.strictEqual(toPoint({ db: 0, pitch: 1 }, 'all', 24).i, 100);
+  assert.ok(toPoint({ db: -30, pitch: 0 }, 'all', 6).i > toPoint({ db: -30, pitch: 0 }, 'all', 0).i);
+  const pts = [5, 90, 10, 20, 30].map((i) => ({ i, hz: 50 }));
+  assert.ok(packPoints(pts).int.includes(90), 'a short peak survives');
+  assert.deepStrictEqual(packPoints([{ i: 40, hz: 50 }]).int, [40, 40, 40, 40]);
+});
+
+test('engine: live audio drives the waveform, goes quiet when it stops, and is only on while used', () => {
+  const source = new EventEmitter();
+  const calls = [];
+  source.start = () => { calls.push('start'); source.emit('status', { status: 'listening' }); };
+  source.stop = () => { calls.push('stop'); source.emit('status', { status: 'off' }); };
+  const { engine, transport } = rig(source);
+  engine.command('setLevel', { channel: 'A', value: 10 });
+  engine.command('setSource', { channel: 'A', type: 'audio' });
+  engine.command('setAudio', { channel: 'A', band: 'bass' });
+  engine.command('play', { channel: 'A' });
+  assert.deepStrictEqual(calls, ['start']);
+
+  const sent = (hz, db) => {
+    for (let k = 0; k < 4; k++) source.emit('spectrum', tone(hz, db), 48000);
+    engine._tick();
+    return [...transport.packets.at(-1).subarray(8, 12)];
+  };
+  assert.deepStrictEqual(sent(100, -10), [100, 100, 100, 100]);
+  assert.deepStrictEqual(sent(5000, -10), [0, 0, 0, 0], 'treble is ignored on bass');
+  sent(100, -10);
+  for (let k = 0; k < 3; k++) engine._tick();
+  assert.strictEqual(transport.packets.at(-1)[11], 101, 'no output once the audio stops arriving');
+  assert.strictEqual(engine.ch.A.playing, true);
+
+  engine.command('setSource', { channel: 'A', type: 'sensation', id: 'p_tap' });
+  assert.deepStrictEqual(calls, ['start', 'stop']);
+  assert.throws(() => engine.command('setAudio', { channel: 'A', band: 'nope' }));
+  assert.throws(() => rig().engine.command('setSource', { channel: 'A', type: 'audio' }));
 });

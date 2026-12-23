@@ -9,6 +9,7 @@ const { Store } = require('../backend/store');
 const { createServer } = require('../backend/server');
 const { SimTransport } = require('../backend/sim-transport');
 const { BleTransport } = require('./ble-transport');
+const { AudioCapture } = require('./audio-capture');
 
 const SIMULATE = process.argv.includes('--sim');
 
@@ -30,7 +31,7 @@ if (!app.requestSingleInstanceLock()) {
 async function boot() {
   const store = new Store(path.join(app.getPath('userData'), SIMULATE ? 'data-sim' : 'data'));
   transport = SIMULATE ? new SimTransport() : new BleTransport();
-  engine = new Engine({ transport, store });
+  engine = new Engine({ transport, store, audioSource: new AudioCapture() });
   server = createServer({ engine, uiDir: path.join(__dirname, '..', 'ui') });
   const port = await server.listen();
   const url = `http://127.0.0.1:${port}/`;
@@ -57,7 +58,7 @@ async function boot() {
     if (!target.startsWith(url)) e.preventDefault();
   });
   mainWindow.loadURL(url);
-  // The hidden Bluetooth bridge window would otherwise keep the app alive.
+  // The hidden Bluetooth and audio windows would otherwise keep the app alive.
   mainWindow.on('closed', () => { mainWindow = null; app.quit(); });
 }
 

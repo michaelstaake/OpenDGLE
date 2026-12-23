@@ -8,13 +8,15 @@ const crypto = require('node:crypto');
 const P = require('./protocol');
 const { PRESETS, sanitize, frameAt } = require('./sensations');
 const { sanitizeTimeline, cleanRandom } = require('./timelines');
+const { BANDS, MAX_BOOST, analyze, toPoint, packPoints } = require('./audio');
 
 const CHANNELS = ['A', 'B'];
-const MODES = ['sensation', 'timeline', 'random']; // what a channel plays
+const MODES = ['sensation', 'timeline', 'random', 'audio']; // what a channel plays
 const RAMP_BY = ['time', 'section']; // auto-ramp every rampEverySec, or each time the channel's section starts over
 const SOFT_START_STEP = 3; // strength levels per 100 ms while ramping up to the target
 const ACK_TIMEOUT_TICKS = 6;
 const AUTO_CONNECT_TIMEOUT_MS = 15000;
+const AUDIO_STALE_TICKS = 3; // no spectrum for this long: go quiet instead of holding the last sound
 
 const int = (v, lo, hi, what) => {
   const n = Number(v);
@@ -23,9 +25,11 @@ const int = (v, lo, hi, what) => {
 };
 
 class Engine extends EventEmitter {
-  constructor({ transport, store, rng = Math.random }) {
+  /** audioSource (optional): start(), stop(), and 'status' and 'spectrum' events. */
+  constructor({ transport, store, rng = Math.random, audioSource = null }) {
     super();
     this.transport = transport;
+    this.audioSource = audioSource;
     this.store = store;
     this.rng = rng;
 
@@ -42,6 +46,11 @@ class Engine extends EventEmitter {
       freqBalance: saved.settings?.freqBalance ?? 160,
       intBalance: saved.settings?.intBalance ?? 0,
     };
+    this.audio = {
+      status: 'off', error: null,
+      sensitivity: P.clamp(Math.round(Number(saved.audio?.sensitivity) || 0), -MAX_BOOST, MAX_BOOST),
+    };
+    this._audioOn = false;
     this.ch = {};
     for (const c of CHANNELS) {
       const s = saved.channels?.[c] ?? {};
@@ -49,10 +58,13 @@ class Engine extends EventEmitter {
       this.ch[c] = {
         level: P.clamp(s.level ?? 0, 0, limit),
         limit,
-        mode: MODES.includes(s.mode) && (s.mode !== 'timeline' || this._timeline(s.timelineId)) ? s.mode : 'sensation',
+        mode: MODES.includes(s.mode) && (s.mode !== 'timeline' || this._timeline(s.timelineId))
+          && (s.mode !== 'audio' || audioSource) ? s.mode : 'sensation',
         sensationId: this._sensation(s.sensationId) ? s.sensationId : PRESETS[0].id,
         timelineId: this._timeline(s.timelineId) ? s.timelineId : null,
         random: cleanRandom(s.random),
+        band: Object.hasOwn(BANDS, s.band) ? s.band : 'all', // what live audio listens to
+        live: { points: [], hz: null, frame: null, age: 0 }, // live audio since the last packet
         playing: false,
         cur: null,    // the segment being played: { sid, pos, left, elapsed, tlId, step }
         startedOver: false, // the section started over this tick
@@ -80,9 +92,12 @@ class Engine extends EventEmitter {
     transport.on('devices', (list) => { this.scan.devices = list; this._changed(); });
     transport.on('notify', (data) => this._onNotify(data));
     transport.on('battery', (v) => { this.conn.battery = v; this._changed(); });
+    audioSource?.on('status', (s) => this._onAudioStatus(s));
+    audioSource?.on('spectrum', (bins, sampleRate) => this._onSpectrum(bins, sampleRate));
   }
 
   start() {
+    this._syncAudio();
     const startAt = Date.now();
     let n = 0;
     const loop = () => {
@@ -105,6 +120,7 @@ class Engine extends EventEmitter {
     clearTimeout(this._loop);
     clearTimeout(this._autoTimer);
     this._stopEverything();
+    this.audioSource?.stop();
     if (this.conn.status === 'connected') {
       this.transport.write(P.buildZero());
       await new Promise((r) => setTimeout(r, 200));
@@ -132,12 +148,12 @@ class Engine extends EventEmitter {
   state() {
     const channels = {};
     for (const c of CHANNELS) {
-      const { level, limit, mode, sensationId, timelineId, random, playing, cur, out, actual } = this.ch[c];
+      const { level, limit, mode, sensationId, timelineId, random, band, playing, cur, out, actual } = this.ch[c];
       // "now" is what is actually coming out, which in timeline and random mode changes by itself.
       const now = playing && cur
         ? { sensationId: cur.sid, timelineId: cur.tlId, step: cur.step, elapsed: cur.elapsed, pos: cur.pos }
         : null;
-      channels[c] = { level, limit, mode, sensationId, timelineId, random, playing, now, out, actual };
+      channels[c] = { level, limit, mode, sensationId, timelineId, random, band, playing, now, out, actual };
     }
     return {
       conn: { ...this.conn },
@@ -146,6 +162,7 @@ class Engine extends EventEmitter {
       channels,
       timer: { running: this.timer.running, elapsedSec: Math.floor(this.timer.elapsed / 10), config: this.timer.config },
       settings: this.settings,
+      audio: { ...this.audio, available: !!this.audioSource },
     };
   }
 
@@ -159,11 +176,12 @@ class Engine extends EventEmitter {
   _persist() {
     const channels = {};
     for (const c of CHANNELS) {
-      const { level, limit, mode, sensationId, timelineId, random } = this.ch[c];
-      channels[c] = { level, limit, mode, sensationId, timelineId, random };
+      const { level, limit, mode, sensationId, timelineId, random, band } = this.ch[c];
+      channels[c] = { level, limit, mode, sensationId, timelineId, random, band };
     }
     this.store.save('settings', {
       channels, timer: this.timer.config, settings: this.settings, lastDevice: this.lastDevice,
+      audio: { sensitivity: this.audio.sensitivity },
     });
   }
 
@@ -173,6 +191,7 @@ class Engine extends EventEmitter {
     const fn = this.commands[name];
     if (!fn) throw new Error(`Unknown command: ${name}`);
     const result = fn.call(this, args ?? {});
+    this._syncAudio();
     this._changed();
     return result;
   }
@@ -264,6 +283,56 @@ class Engine extends EventEmitter {
     this._resetPlayback((cur) => cur.tlId === id);
   }
 
+  // ----------------------------------------------------------- live audio
+
+  /** Listen only while a channel is set to live audio. */
+  _syncAudio() {
+    const on = CHANNELS.some((c) => this.ch[c].mode === 'audio');
+    if (!this.audioSource || on === this._audioOn) return;
+    this._audioOn = on;
+    if (on) this.audioSource.start();
+    else this.audioSource.stop();
+  }
+
+  _clearLive(ch) {
+    ch.live = { points: [], hz: null, frame: null, age: 0 };
+  }
+
+  _onAudioStatus({ status, error = null }) {
+    this.audio.status = status;
+    this.audio.error = error;
+    if (status !== 'listening') for (const c of CHANNELS) this._clearLive(this.ch[c]);
+    this._changed();
+  }
+
+  _onSpectrum(bins, sampleRate) {
+    if (!this._audioOn) return;
+    const { bands, spectrum } = analyze(bins, sampleRate);
+    const points = {};
+    for (const c of CHANNELS) {
+      const ch = this.ch[c];
+      if (ch.mode !== 'audio') continue;
+      const p = toPoint(bands[ch.band], ch.band, this.audio.sensitivity, ch.live.hz);
+      ch.live.hz = p.hz;
+      ch.live.points.push(p);
+      if (ch.live.points.length > 2 * P.SUBFRAMES) ch.live.points.shift();
+      points[c] = { i: Math.round(p.i), hz: Math.round(p.hz) };
+    }
+    this.emit('audio', JSON.stringify({ spectrum, points }));
+  }
+
+  /** The sound since the last packet, or null when there is none to play. */
+  _audioFrame({ live }) {
+    if (live.points.length) {
+      live.frame = packPoints(live.points);
+      live.points = [];
+      live.age = 0;
+    } else if (++live.age >= AUDIO_STALE_TICKS) {
+      live.frame = null;
+    }
+    return live.frame;
+  }
+
   // ------------------------------------------------------------ transport
 
   _onStatus({ status, name = null, id = null, error = null }) {
@@ -338,7 +407,10 @@ class Engine extends EventEmitter {
       const ch = this.ch[c];
       frames[c] = null;
       ch.startedOver = false;
-      if (ch.playing) {
+      if (ch.mode === 'audio') {
+        const frame = this._audioFrame(ch);
+        if (ch.playing) frames[c] = frame;
+      } else if (ch.playing) {
         const s = this._current(ch);
         if (!s) {
           ch.playing = false;
@@ -450,7 +522,7 @@ const COMMANDS = {
     this._sendLimits();
     this._persist();
   },
-  /** Choose what a channel plays: one sensation, a timeline, or random. */
+  /** Choose what a channel plays: one sensation, a timeline, random, or live audio. */
   setSource(args) {
     const ch = this._chan(args);
     if (args.type === 'sensation') {
@@ -459,16 +531,29 @@ const COMMANDS = {
     } else if (args.type === 'timeline') {
       if (!this._timeline(args.id)) throw new Error('Unknown timeline');
       ch.timelineId = args.id;
+    } else if (args.type === 'audio') {
+      if (!this.audioSource) throw new Error('Live audio is not available here');
     } else if (args.type !== 'random') {
       throw new Error('Unknown source');
     }
     ch.mode = args.type;
     ch.cur = null;
+    this._clearLive(ch);
     this._persist();
   },
   setRandom(args) {
     const ch = this._chan(args);
     ch.random = cleanRandom(args, ch.random);
+    this._persist();
+  },
+  setAudio(args) {
+    if (args.sensitivity !== undefined) this.audio.sensitivity = int(args.sensitivity, -MAX_BOOST, MAX_BOOST, 'sensitivity');
+    if (args.channel !== undefined) {
+      const ch = this._chan(args);
+      if (!Object.hasOwn(BANDS, args.band)) throw new Error('Unknown frequency range');
+      ch.band = args.band;
+      this._clearLive(ch);
+    }
     this._persist();
   },
   play(args) {

@@ -23,6 +23,7 @@ function connect() {
     if (msg.type === 'state') { state = msg.state; render(); }
     else if (msg.type === 'sensations') { sensations = msg.sensations; renderLibrary(); renderTimelines(); fillSelects(); if (state) render(); }
     else if (msg.type === 'timelines') { timelines = msg.timelines; renderTimelines(); fillSelects(); if (state) render(); }
+    else if (msg.type === 'audio') onAudio(msg.audio);
     else if (msg.type === 'notice') toast(msg.message);
     else if (msg.type === 'reply') {
       const w = waiting.get(msg.id);
@@ -143,7 +144,8 @@ function drawTimeline(canvas, tl, { color = '#e8e8ea', playheadSec = -1, dimmed 
 // ------------------------------------------------------------ channels
 
 const POOL_LABEL = { sensations: 'Sensations', timelines: 'Timelines', both: 'Both' };
-const sourceValue = (ch) => (ch.mode === 'random' ? 'random' : ch.mode === 'timeline' ? `timeline:${ch.timelineId}` : `sensation:${ch.sensationId}`);
+const BAND_LABEL = { all: 'Everything', bass: 'Bass', mids: 'Mids', treble: 'Treble' };
+const sourceValue = (ch) => (ch.mode === 'random' || ch.mode === 'audio' ? ch.mode : ch.mode === 'timeline' ? `timeline:${ch.timelineId}` : `sensation:${ch.sensationId}`);
 
 function buildChannels() {
   const root = $('#channels');
@@ -171,6 +173,10 @@ function buildChannels() {
           <input type="number" min="1" max="600" step="1" data-r="rMax" aria-label="Channel ${c} random maximum seconds"> s each
         </span>
       </div>
+      <div class="ch-row" data-r="bandRow">
+        <span class="lbl">Listen to</span>
+        <span class="seg" data-r="band">${Object.entries(BAND_LABEL).map(([k, v]) => `<button data-band="${k}">${v}</button>`).join('')}</span>
+      </div>
       <canvas class="preview" data-r="preview"></canvas>
       <div class="now dim small" data-r="now"></div>
       <div class="ch-actions"><button class="primary big" data-r="play">Play</button></div>`;
@@ -186,6 +192,7 @@ function buildChannels() {
       send('setSource', cut < 0 ? { channel: c, type: v } : { channel: c, type: v.slice(0, cut), id: v.slice(cut + 1) });
     };
     r('pool').onclick = (e) => { if (e.target.dataset.pool) send('setRandom', { channel: c, pool: e.target.dataset.pool }); };
+    r('band').onclick = (e) => { if (e.target.dataset.band) send('setAudio', { channel: c, band: e.target.dataset.band }); };
     r('rMin').onchange = (e) => send('setRandom', { channel: c, minSec: Number(e.target.value), maxSec: Math.max(Number(e.target.value), Number(r('rMax').value)) });
     r('rMax').onchange = (e) => send('setRandom', { channel: c, maxSec: Number(e.target.value), minSec: Math.min(Number(e.target.value), Number(r('rMin').value)) });
     r('play').onclick = () => send(state?.channels[c].playing ? 'stop' : 'play', { channel: c });
@@ -198,6 +205,7 @@ function fillSelects() {
     const current = state ? sourceValue(state.channels[c]) : sel.value;
     sel.textContent = '';
     sel.appendChild(new Option('Random', 'random'));
+    sel.appendChild(new Option('Live audio', 'audio'));
     appendGroup(sel, 'Timelines', timelines, 'timeline:');
     appendSensationGroups(sel, 'sensation:');
     sel.value = current;
@@ -219,6 +227,7 @@ function appendSensationGroups(sel, prefix = '') {
 
 /** Draw what the channel is playing (or would play) and describe it in one line. */
 function renderNow(c, ch, r) {
+  if (ch.mode === 'audio') { renderLive(c, ch, r); return; }
   const now = ch.now;
   const opts = { color: COLORS[c], dimmed: !ch.playing };
   const tl = timelineById(now ? now.timelineId : ch.mode === 'timeline' ? ch.timelineId : null);
@@ -248,6 +257,75 @@ function renderNow(c, ch, r) {
   r('now').textContent = text;
 }
 
+// ------------------------------------------------------------ live audio
+
+const LIVE_POINTS = 200; // 5 s on screen, one point per 25 ms
+const live = { spectrum: [], points: { A: [], B: [] }, queued: false };
+
+function onAudio({ spectrum, points }) {
+  live.spectrum = spectrum;
+  for (const c of CHANNELS) {
+    if (!points[c]) { live.points[c] = []; continue; }
+    live.points[c].push(points[c]);
+    if (live.points[c].length > LIVE_POINTS) live.points[c].shift();
+  }
+  if (live.queued) return;
+  live.queued = true;
+  requestAnimationFrame(() => {
+    live.queued = false;
+    if (!state) return;
+    drawSpectrum();
+    for (const c of CHANNELS) {
+      const el = $(`.channel[data-ch="${c}"]`);
+      if (state.channels[c].mode === 'audio') renderLive(c, state.channels[c], (name) => $(`[data-r="${name}"]`, el));
+    }
+  });
+}
+
+/** The last few seconds of what this channel hears, newest on the right. */
+function renderLive(c, ch, r) {
+  const points = live.points[c];
+  const last = points[points.length - 1];
+  const pad = Array.from({ length: LIVE_POINTS - points.length }, () => ({ i: 0, hz: 1 }));
+  drawSensation(r('preview'), last ? { points: [...pad, ...points] } : null, { color: COLORS[c], dimmed: !ch.playing });
+  const { status, error } = state.audio;
+  r('now').textContent = status === 'error' ? error
+    : last ? `Live audio · ${BAND_LABEL[ch.band]} · ${last.i} % · ${last.hz} Hz` : 'Live audio · starting…';
+}
+
+function drawSpectrum() {
+  const canvas = $('#auSpectrum');
+  const ctx = fit(canvas);
+  const { width: w, height: h } = canvas;
+  ctx.clearRect(0, 0, w, h);
+  const n = live.spectrum.length, bw = w / n;
+  ctx.fillStyle = '#e8e8ea';
+  live.spectrum.forEach((v, k) => {
+    const x0 = Math.round(k * bw), x1 = Math.round((k + 1) * bw);
+    const bh = (v / 100) * h;
+    ctx.fillRect(x0, h - bh, Math.max(1, x1 - x0 - 1), bh);
+  });
+  // Band edges, on the same log scale as the bars (20 Hz to 16 kHz).
+  ctx.fillStyle = '#5a5a62';
+  for (const hz of [250, 2000]) ctx.fillRect(Math.round((Math.log(hz / 20) / Math.log(800)) * w), 0, 1, h);
+}
+
+function renderAudio() {
+  const { status, error, sensitivity, available } = state.audio;
+  if (status !== 'listening') { live.spectrum = []; live.points = { A: [], B: [] }; }
+  const tag = $('#auStatus');
+  tag.textContent = { off: 'OFF', starting: 'STARTING', listening: 'LISTENING', error: 'ERROR' }[status];
+  tag.classList.toggle('live', status === 'listening');
+  setIfIdle($('#auSens'), sensitivity);
+  $('#auSensText').textContent = `${sensitivity > 0 ? '+' : ''}${sensitivity} dB`;
+  for (const c of CHANNELS) $(`#auTo${c}`).disabled = !available;
+  $('#auHint').textContent = error ? `${error}. Trying again…`
+    : 'Plays the sound coming out of this computer: louder is stronger, higher-pitched is faster. It is used live and never recorded.';
+  drawSpectrum();
+}
+$('#auSens').oninput = (e) => send('setAudio', { sensitivity: Number(e.target.value) });
+for (const c of CHANNELS) $(`#auTo${c}`).onclick = () => send('setSource', { channel: c, type: 'audio' });
+
 const setIfIdle = (input, value) => {
   if (document.activeElement !== input && String(input.value) !== String(value)) input.value = value;
 };
@@ -272,6 +350,8 @@ function renderChannel(c) {
   setIfIdle($(`#sLimit${c}`), ch.limit);
   if (document.activeElement !== r('source')) r('source').value = sourceValue(ch);
   r('randomRow').classList.toggle('hidden', ch.mode !== 'random');
+  r('bandRow').classList.toggle('hidden', ch.mode !== 'audio');
+  r('band').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.band === ch.band));
   r('pool').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.pool === ch.random.pool));
   setIfIdle(r('rMin'), ch.random.minSec);
   setIfIdle(r('rMax'), ch.random.maxSec);
@@ -367,6 +447,7 @@ const fmtClock = (sec) => {
 function sectionText(c) {
   const ch = state.channels[c];
   if (ch.mode === 'random') return `${c}: each random pick`;
+  if (ch.mode === 'audio') return `${c}: no ramp, live audio has no sections`;
   const tl = ch.mode === 'timeline' ? timelineById(ch.timelineId) : null;
   const s = sensationById(ch.sensationId);
   const sec = ch.mode === 'timeline' ? tl && tlTotal(tl) : s && s.points.length / 10;
@@ -781,6 +862,7 @@ function render() {
   if (!state) return;
   renderTop();
   renderScan();
+  renderAudio();
   for (const c of CHANNELS) renderChannel(c);
   renderTimer();
 }

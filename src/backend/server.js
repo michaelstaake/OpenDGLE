@@ -86,6 +86,11 @@ function createServer({ engine, uiDir, host = '127.0.0.1', port = 47121 }) {
   engine.on('state', (json) => broadcast(`{"type":"state","state":${json}}`));
   engine.on('sensations', () => broadcast(sensationsMsg()));
   engine.on('timelines', () => broadcast(timelinesMsg()));
+  // About 40 small messages a second. A client that falls behind skips some rather than lagging.
+  engine.on('audio', (json) => {
+    const text = `{"type":"audio","audio":${json}}`;
+    for (const ws of wss.clients) if (ws.readyState === 1 && ws.bufferedAmount < 16384) ws.send(text);
+  });
   engine.on('notice', (message) => broadcast(JSON.stringify({ type: 'notice', message })));
 
   wss.on('connection', (ws) => {
