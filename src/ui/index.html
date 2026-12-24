@@ -148,7 +148,7 @@
       <div class="dialog-foot">
         <label class="check"><input id="scanAll" type="checkbox"><span>Show all Bluetooth devices</span></label>
         <div class="spacer"></div>
-        <button id="scanCancel">Cancel</button>
+        <button id="scanCancel" data-close>Cancel</button>
       </div>
     </div>
   </div>
@@ -184,7 +184,7 @@
           <button>Add user</button>
         </form>
       </div>
-      <div class="dialog-foot"><div class="spacer"></div><button id="sClose">Close</button></div>
+      <div class="dialog-foot"><div class="spacer"></div><button id="sClose" data-close>Close</button></div>
     </div>
   </div>
 
@@ -209,7 +209,7 @@
       <div class="dialog-foot">
         <span id="edNote" class="dim small"></span>
         <div class="spacer"></div>
-        <button id="edCancel">Cancel</button>
+        <button id="edCancel" data-close>Cancel</button>
         <button id="edSaveNew">Save as new</button>
         <button id="edSave" class="primary">Save</button>
       </div>
@@ -230,7 +230,7 @@
       </div>
       <div class="dialog-foot">
         <div class="spacer"></div>
-        <button id="tlCancel">Cancel</button>
+        <button id="tlCancel" data-close>Cancel</button>
         <button id="tlSaveNew">Save as new</button>
         <button id="tlSave" class="primary">Save</button>
       </div>
@@ -242,7 +242,7 @@
       <div class="panel-head"><h2>Pair a Pawprint</h2><span class="tag live" id="pawScanTag">SCANNING</span></div>
       <p class="dim small">Switch the Pawprint on, then press and hold its button until the lights alternate between white and blue. It does not need to be paired in Windows.</p>
       <div id="pawScanList" class="list"></div>
-      <div class="dialog-foot"><div class="spacer"></div><button id="pawScanCancel">Cancel</button></div>
+      <div class="dialog-foot"><div class="spacer"></div><button id="pawScanCancel" data-close>Cancel</button></div>
     </div>
   </div>
 
@@ -261,7 +261,7 @@
       <div class="field" id="pwTiltRow"><span>Position</span><span class="inline">
         <button id="pwCalibrate">Set position</button> allow <input id="pwTolerance" type="number" min="2" max="90" step="1" aria-label="Allowed tilt in degrees">° either way
         <span id="pwCalText" class="dim small"></span></span></div>
-      <div class="dialog-foot"><div class="spacer"></div><button id="pwCancel">Cancel</button><button id="pwSave" class="primary">Save</button></div>
+      <div class="dialog-foot"><div class="spacer"></div><button id="pwCancel" data-close>Cancel</button><button id="pwSave" class="primary">Save</button></div>
     </div>
   </div>
 
@@ -269,7 +269,7 @@
     <div class="dialog rule-dialog">
       <div class="panel-head"><h2 id="ruTitle">New rule</h2></div>
       <div id="ruBody"></div>
-      <div class="dialog-foot"><div class="spacer"></div><button id="ruCancel">Cancel</button><button id="ruSave" class="primary">Save</button></div>
+      <div class="dialog-foot"><div class="spacer"></div><button id="ruCancel" data-close>Cancel</button><button id="ruSave" class="primary">Save</button></div>
     </div>
   </div>
 

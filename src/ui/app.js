@@ -430,6 +430,16 @@ window.addEventListener('keydown', (e) => {
   if (!$('#modalSettings').classList.contains('hidden')) $('#modalSettings').classList.add('hidden');
 });
 
+// Clicking outside a dialog does the same as its Cancel or Close button. The press has to start
+// outside too, so that dragging out of a text field or a drawing lane does not close it.
+document.querySelectorAll('.modal').forEach((modal) => {
+  let pressedOutside = false;
+  modal.addEventListener('pointerdown', (e) => { pressedOutside = e.target === modal; });
+  modal.addEventListener('click', (e) => {
+    if (pressedOutside && e.target === modal) $('[data-close]', modal).click();
+  });
+});
+
 // ------------------------------------------------------------ scan dialog
 
 function renderScan() {
