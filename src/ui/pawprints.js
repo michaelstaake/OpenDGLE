@@ -59,7 +59,7 @@ function describeRule(r) {
 
 // ------------------------------------------------------------ list
 
-const PAW_STATUS = { disconnected: 'Not connected', searching: 'Looking for it…', connecting: 'Connecting…', connected: 'Connected' };
+const PAW_STATUS = { disconnected: 'Not connected', searching: 'Unavailable', connecting: 'Connecting…', connected: 'Connected' };
 const firedSeen = new Map(); // Pawprint id -> firedCount already shown
 
 function renderPawprints() {
